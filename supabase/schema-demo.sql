@@ -72,6 +72,12 @@ alter table documents  enable row level security;
 alter table renewals   enable row level security;
 alter table app_users  enable row level security;
 alter table audit_log  enable row level security;
+-- Idempotente: remover políticas antigas antes de recriar (permite re-executar o script).
+drop policy if exists "acesso_demo" on companies;
+drop policy if exists "acesso_demo" on documents;
+drop policy if exists "acesso_demo" on renewals;
+drop policy if exists "acesso_demo" on app_users;
+drop policy if exists "acesso_demo" on audit_log;
 create policy "acesso_demo" on companies for all using (true) with check (true);
 create policy "acesso_demo" on documents for all using (true) with check (true);
 create policy "acesso_demo" on renewals  for all using (true) with check (true);
@@ -83,6 +89,7 @@ insert into storage.buckets (id, name, public)
 values ('documentos', 'documentos', true)
 on conflict (id) do nothing;
 
+drop policy if exists "anexos_demo" on storage.objects;
 create policy "anexos_demo" on storage.objects for all
 using (bucket_id = 'documentos') with check (bucket_id = 'documentos');
 

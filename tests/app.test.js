@@ -1,0 +1,221 @@
+// Testes unitários da lógica pura da app (sem browser, sem dependências).
+// Extrai as funções do <script> inline de index.html e avalia-as num VM
+// com a data "hoje" fixada, para resultados determinísticos.
+//
+// Correr: npm test   (requer Node >= 18)
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const HTML_FILES = ['index.html'];
+const CONFIG_FILES = ['config.js'];
+
+function readHtml(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+function inlineScript(html) {
+  const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);
+  assert.ok(m, 'script inline não encontrado');
+  return m[1];
+}
+
+// Extrai `function NAME(...) { ... }` com contagem de chavetas.
+function extractFunction(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `função ${name} não encontrada`);
+  const open = src.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') {
+      depth--;
+      if (depth === 0) return src.slice(start, i + 1);
+    }
+  }
+  throw new Error(`função ${name} sem fecho`);
+}
+
+// Extrai `const NAME = ...;` com contagem de profundidade de parênteses.
+function extractConst(src, name) {
+  const start = src.indexOf(`const ${name}=`);
+  assert.ok(start >= 0, `const ${name} não encontrada`);
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    const c = src[i];
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ';' && depth === 0) return src.slice(start, i + 1);
+  }
+  throw new Error(`const ${name} sem fecho`);
+}
+
+// Carrega as funções puras num contexto VM com "hoje" fixo em 2026-12-08.
+function loadPure() {
+  const src = inlineScript(readHtml('index.html'));
+  const ctx = { console };
+  vm.createContext(ctx);
+  for (const name of ['MESES', 'CAT', 'fmt', 'dmy']) {
+    ctx[name] = vm.runInContext(extractConst(src, name) + `\n${name};`, ctx);
+  }
+  for (const name of ['hoje', 'esc', 'safeName', 'fmtD', 'estado', 'calcVenc']) {
+    vm.runInContext(extractFunction(src, name), ctx);
+  }
+  // Fixa "hoje" — estado()/calcVenc() resolvem hoje() no momento da chamada.
+  ctx.hoje = () => new Date(2026, 11, 8);
+  return ctx;
+}
+
+const app = loadPure();
+const { estado, calcVenc, fmt, dmy, esc, safeName, CAT } = app;
+
+// ---------- estado() ----------
+test('estado: expirado / crítico / atenção / OK (limites)', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(estado('2026-12-07', 'Taxa de Letreiro'))), { k: 'red', t: 'Expirado', dias: -1 });
+  assert.deepEqual(JSON.parse(JSON.stringify(estado('2026-12-08', 'Taxa de Letreiro'))), { k: 'orange', t: 'Crítico', dias: 0 });
+  assert.equal(estado('2026-12-23', 'Taxa de Letreiro').k, 'orange'); // +15
+  assert.equal(estado('2026-12-24', 'Taxa de Letreiro').k, 'yellow'); // +16
+  assert.equal(estado('2027-01-07', 'Taxa de Letreiro').k, 'yellow'); // +30
+  assert.equal(estado('2027-01-08', 'Taxa de Letreiro').k, 'green'); // +31
+});
+
+test('estado: regra de 90 dias para estrangeiros', () => {
+  const tipo = 'Contrato de Mão de Obra Estrangeira';
+  assert.equal(estado('2027-01-07', tipo).k, 'orange'); // +30 ainda crítico
+  assert.equal(estado('2027-01-08', tipo).k, 'yellow'); // +31 atenção
+  assert.equal(estado('2027-03-08', tipo).k, 'yellow'); // +90 atenção
+  assert.equal(estado('2027-03-09', tipo).k, 'green'); // +91 OK
+});
+
+test('estado: data inválida/vazia não explode nem finge OK', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(estado('', 'Taxa de Letreiro'))), { k: 'yellow', t: 'Sem data', dias: 0 });
+  assert.equal(estado('lixo', 'Taxa de Letreiro').t, 'Sem data');
+  assert.equal(estado(null, 'Taxa de Letreiro').t, 'Sem data');
+});
+
+// ---------- calcVenc() ----------
+test('calcVenc: IVA crédito vence dia 15 do mês seguinte', () => {
+  const d = { tipo: 'Declaração de IVA', regime: 'IVA — Crédito (vence dia 15)' };
+  assert.equal(calcVenc(d, '2026-12-08'), '2027-01-15');
+  assert.equal(calcVenc(d, '2026-11-20'), '2026-12-15');
+});
+
+test('calcVenc: IVA pagamento vence no último dia do mês seguinte', () => {
+  const d = { tipo: 'Declaração de IVA', regime: 'IVA — Pagamento (vence último dia)' };
+  assert.equal(calcVenc(d, '2026-12-08'), '2027-01-31');
+  assert.equal(calcVenc(d, '2026-01-15'), '2026-02-28'); // 2026 não é bissexto
+});
+
+test('calcVenc: IRPC trimestral usa os vencimentos trimestrais', () => {
+  const d = { tipo: 'Declaração de IRPC' };
+  assert.equal(calcVenc(d, '2026-05-01'), '2026-07-31');
+  assert.equal(calcVenc(d, '2026-12-08'), '2027-01-31');
+});
+
+test('calcVenc: periodicidade Mensal/Trimestral/Anual a partir de val', () => {
+  assert.equal(calcVenc({ tipo: 'Taxa de Letreiro', per: 'Mensal', val: '2026-12-20' }, '2026-12-08'), '2027-01-20');
+  assert.equal(calcVenc({ tipo: 'Taxa de Letreiro', per: 'Trimestral', val: '2026-10-30' }, '2026-12-08'), '2027-01-30');
+  assert.equal(calcVenc({ tipo: 'Taxa de Letreiro', per: 'Anual', val: '2026-06-15' }, '2026-12-08'), '2027-06-15');
+});
+
+test('calcVenc: base inválida usa hoje (não rebenta)', () => {
+  const d = { tipo: 'Declaração de IVA', regime: 'IVA — Crédito (vence dia 15)' };
+  assert.equal(calcVenc(d, 'lixo'), '2027-01-15');
+  assert.equal(calcVenc(d), '2027-01-15');
+});
+
+// ---------- fmt() / dmy() ----------
+test('fmt: zero mostra 0,00 MZN (não traço)', () => {
+  const norm = (s) => s.replace(/[\u00a0\u202f]/g, ' ');
+  assert.equal(norm(fmt(0)), '0,00 MZN');
+  assert.equal(norm(fmt(35000)), '35 000,00 MZN');
+  assert.equal(norm(fmt('1234.5')), '1234,50 MZN');
+  assert.equal(fmt('abc'), '—');
+  assert.equal(fmt(undefined), '—');
+});
+
+test('dmy: formata e protege contra datas inválidas', () => {
+  assert.equal(dmy('2026-12-25'), '25 Dez 2026');
+  assert.equal(dmy(''), '—');
+  assert.equal(dmy('lixo'), '—');
+  assert.equal(dmy(null), '—');
+});
+
+// ---------- esc() / safeName() ----------
+test('esc: neutraliza HTML/JS injetado', () => {
+  assert.equal(esc('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
+  assert.equal(esc('a"b\'c&d'), 'a&quot;b&#39;c&amp;d');
+  assert.equal(esc(null), '');
+  assert.equal(esc(undefined), '');
+  assert.equal(esc(42), '42');
+});
+
+test('safeName: remove path traversal e caracteres especiais', () => {
+  const n = safeName('../../etc/passwd');
+  assert.ok(!n.includes('/'), n);
+  assert.ok(!n.startsWith('.'), n);
+  assert.equal(safeName('meu ficheiro (1).pdf'), 'meu_ficheiro_1_.pdf');
+  assert.equal(safeName(''), 'anexo');
+});
+
+// ---------- CAT() ----------
+test('CAT: classifica por tipo de documento', () => {
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(CAT('Taxa de Letreiro')), ['Municipal', 'cm']);
+  assert.deepEqual(plain(CAT('Declaração de IVA')), ['Fiscal / Laboral', 'cf']);
+  assert.deepEqual(plain(CAT('NUIT')), ['Fiscal / Laboral', 'cf']);
+  assert.deepEqual(plain(CAT('Outro')), ['Institucional', 'ci']);
+});
+
+// ---------- Integridade dos ficheiros ----------
+test('a aplicação canónica tem esc() e JavaScript sintacticamente válido', () => {
+  for (const rel of HTML_FILES) {
+    const html = readHtml(rel);
+    const js = inlineScript(html);
+    assert.ok(js.includes('function esc('), `${rel}: esc() em falta`);
+    assert.doesNotThrow(() => new vm.Script(js), `${rel}: JS inválido`);
+  }
+});
+
+test('supabase-js está fixado numa versão exacta com SRI', () => {
+  for (const rel of ['index.html']) {
+    const html = readHtml(rel);
+    assert.match(html, /@supabase\/supabase-js@\d+\.\d+\.\d+\/dist\/umd\/supabase\.js/, `${rel}: versão não fixada`);
+    assert.match(html, /integrity="sha384-[A-Za-z0-9+/=]+"/, `${rel}: SRI em falta`);
+    assert.match(html, /crossorigin="anonymous"/, `${rel}: crossorigin em falta`);
+  }
+});
+
+test('todos os ids referenciados no JS existem no HTML', () => {
+  for (const rel of HTML_FILES) {
+    const html = readHtml(rel);
+    const defined = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+    const used = new Set([...inlineScript(html).matchAll(/getElementById\('([^']+)'\)/g)].map((m) => m[1]));
+    const missing = [...used].filter((id) => !defined.has(id));
+    assert.deepEqual(missing, [], `${rel}: ids em falta: ${missing.join(', ')}`);
+  }
+});
+
+test('login Supabase exige Auth e perfil associado por auth_id', () => {
+  const html = readHtml('index.html');
+  assert.match(html, /SB\.auth\.signInWithPassword\(\{email:emailV,password:p\}\)/);
+  assert.match(html, /\.eq\('auth_id',data\.user\.id\)\.maybeSingle\(\)/);
+  assert.match(html, /falta associar este utilizador a um perfil/);
+  assert.match(html, /política RLS de app_users/);
+});
+
+test('config.js é JS válido com URL Supabase bem formada', () => {
+  for (const rel of CONFIG_FILES) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.doesNotThrow(() => new vm.Script(src), `${rel}: sintaxe inválida`);
+    const ctx = {};
+    vm.runInNewContext(src, ctx);
+    if (ctx.SUPABASE_URL && !ctx.SUPABASE_URL.includes('O-SEU-PROJECTO')) {
+      assert.match(ctx.SUPABASE_URL, /^https:\/\/[a-z0-9-]+\.supabase\.co$/, `${rel}: URL inválida`);
+    }
+    assert.ok(typeof ctx.SUPABASE_ANON_KEY === 'string' && ctx.SUPABASE_ANON_KEY.length > 0, `${rel}: chave em falta`);
+  }
+});
