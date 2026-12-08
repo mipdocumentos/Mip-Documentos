@@ -15,15 +15,38 @@ Para testar localmente, use `npm install -g vercel` e `vercel dev` na raiz. Veri
 A aplicação usa **Supabase Auth por email/password**. Uma conta criada em Authentication → Users, por si só, ainda não tem autorização/perfil na aplicação: é necessário criar uma linha correspondente em `public.app_users`, com `auth_id` igual ao UUID da conta Auth. Sem essa associação, o login Auth pode validar a password, mas a aplicação não sabe o nome/papel do utilizador e bloqueia a sessão.
 
 1. No Supabase, execute `supabase/schema-producao.sql` pelo SQL Editor (ou aplique as migrations em `supabase/migrations/`).
-2. Crie a conta em **Authentication → Users → Add user**.
-3. Associe-a a um perfil pelo SQL Editor, substituindo UUID, email e nome:
+2. Aplique também `supabase/migrations/20261208000400_auth_profile_autoprovision.sql` (ou volte a executar o schema completo). Um trigger cria automaticamente `app_users` para cada conta Auth e associa contas preexistentes por email; o papel atribuído automaticamente é sempre `operador`.
+3. Crie contas em **Authentication → Users → Add user**. Para promover alguém a gestor, use o SQL Editor com o email exacto:
+
+```sql
+update public.app_users
+set role = 'gestor'
+where email = 'pessoa@exemplo.com';
+```
+
+### Inserção manual (se a migration 004 ainda não foi aplicada)
+
+Depois de criar o utilizador em **Authentication → Users**, pode associá-lo pelo email. A consulta abaixo só insere se encontrar a conta Auth e não altera um perfil que já esteja associado:
 
 ```sql
 insert into public.app_users (auth_id, email, nome, role)
-values ('UUID-DA-CONTA-AUTH', 'pessoa@exemplo.com', 'Nome Completo', 'operador');
+select id, lower(email), 'Nome Completo', 'operador'
+from auth.users
+where lower(email) = lower('pessoa@exemplo.com')
+on conflict (email) do update
+  set auth_id = excluded.auth_id
+  where public.app_users.auth_id is null;
 ```
 
-Papéis aceites: `gestor` (inclui operações de gestão) e `operador`. A política RLS permite ao utilizador ler o seu próprio perfil. O ecrã de login agora diferencia falha de credenciais, falha de leitura por RLS e ausência de perfil.
+Confirme que foi criado/associado com:
+
+```sql
+select id, auth_id, email, nome, role
+from public.app_users
+where lower(email) = lower('pessoa@exemplo.com');
+```
+
+Papéis aceites: `gestor` (inclui operações de gestão) e `operador`. Não inclua coluna `pass` em produção: o login usa Supabase Auth, e o schema de produção remove intencionalmente a antiga coluna de password em texto simples. `supabase/schema-demo.sql` é apenas para a variante demo; não misture esse schema com o de produção. Mantenha o cadastro público desactivado no Supabase se só administradores devem criar contas. O ecrã continua a reportar erros de Auth, RLS e perfil de forma distinta.
 
 ## Estrutura
 

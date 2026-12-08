@@ -207,6 +207,17 @@ test('login Supabase exige Auth e perfil associado por auth_id', () => {
   assert.match(html, /política RLS de app_users/);
 });
 
+test('Supabase Auth provisiona perfis como operador e preserva papéis existentes', () => {
+  const migration = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261208000400_auth_profile_autoprovision.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(ROOT, 'supabase/schema-producao.sql'), 'utf8');
+  for (const sql of [migration, schema]) {
+    assert.match(sql, /after insert on auth\.users/i);
+    assert.match(sql, /'operador'/);
+    assert.match(sql, /where public\.app_users\.auth_id is null/i);
+    assert.match(sql, /revoke all on function public\.handle_auth_user_profile\(\) from public, anon, authenticated/i);
+  }
+});
+
 test('config.js é JS válido com URL Supabase bem formada', () => {
   for (const rel of CONFIG_FILES) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');

@@ -7,6 +7,7 @@ A aplicação publicada pela Vercel vive na raiz. As migrações ficam centraliz
 | `20261208000100_tabelas_base.sql` | Tabelas + estrutura base |
 | `20261208000200_seguranca_rls.sql` | Função `is_gestor()` e políticas RLS |
 | `20261208000300_storage_anexos.sql` | Bucket `documentos` e políticas de storage |
+| `20261208000400_auth_profile_autoprovision.sql` | Perfil de operador automático para contas Auth novas e associação de contas existentes |
 
 ## Aplicação
 
