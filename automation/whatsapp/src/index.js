@@ -15,7 +15,8 @@
  *   node automation/whatsapp/src/index.js --verificar           # testa config e Supabase
  */
 
-const { carregarConfig } = require('./config');
+const path = require('node:path');
+const { carregarConfig, carregarConfigLocal } = require('./config');
 const { criarLogger } = require('./logger');
 const { criarBot } = require('./bot');
 const { resumo } = require('./risco');
@@ -24,8 +25,11 @@ const { alertaVencimentos } = require('./mensagens');
 async function principal(argv = process.argv.slice(2)) {
   const modoDemo = argv.includes('--demo');
   if (modoDemo) return executarDemo(argv);
-  const config = carregarConfig();
-  const logger = criarLogger(config.logNivel);
+
+  // Comandos que só mexem na sessão local não precisam de Supabase.
+  const soLocal = argv.includes('--sessao') || argv.includes('--terminar-sessao');
+  const config = soLocal ? carregarConfigLocal() : carregarConfig();
+  const logger = criarLogger(config.logNivel, { directorio: config.logs });
   const modoQr = argv.includes('--qr');
   const modoRonda = argv.includes('--ronda');
   const modoVerificar = argv.includes('--verificar');
@@ -119,6 +123,14 @@ async function principal(argv = process.argv.slice(2)) {
   }
 
   const bot = await criarBot(config, { logger });
+  logger.info(`Node ${process.version} · ${process.platform} ${process.arch} · cwd ${process.cwd()}`);
+  logger.info(`Sessão: ${config.sessao}`);
+  logger.info(`Logs:   ${config.logs}`);
+  if (config.canal === 'baileys' && require('./sessao').temCredenciais(config.sessao)) {
+    logger.info(`Sessão WhatsApp encontrada (+${require('./sessao').numeroDaSessao(config.sessao) || '?'}).`);
+  } else if (config.canal === 'baileys') {
+    logger.warn('Sem sessão do WhatsApp. Use --qr ou --pareamento --numero 258... para ligar.');
+  }
   if (modoQr) {
     logger.info('A ligar ao WhatsApp para obter o QR code…');
     await bot.canal.ligar((qr) => {
@@ -153,7 +165,7 @@ async function principal(argv = process.argv.slice(2)) {
 
 /** Arranque sem credenciais: dados de exemplo em memória + painel. */
 async function executarDemo(argv = []) {
-  const logger = criarLogger(process.env.LOG_NIVEL || 'info');
+  const logger = criarLogger(process.env.LOG_NIVEL || 'info', { directorio: path.join(__dirname, '..', 'logs') });
   const demo = require('./demo');
   const { Bot } = require('./bot');
   const { FlagsMemoria } = require('./flags');

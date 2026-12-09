@@ -49,15 +49,21 @@ Supabase (documents + companies)
 
 ## Instalação (5 minutos)
 
-```bash
-cd automation/whatsapp
-npm install                 # instala Baileys 7 (ESM, Node >= 20) + qrcode-terminal
-cp .env.example .env        # preencha os valores (abaixo)
+Pré-requisitos: **Node.js 20 ou 22 LTS**. Em Windows Server, instale o
+instalador x64 de [nodejs.org](https://nodejs.org) e confirme com `node -v`.
+
+```powershell
+cd automation\whatsapp
+npm install                 # Baileys 7 (ESM) + qrcode + qrcode-terminal
+Copy-Item .env.example .env
+notepad .env                # preencha os valores (abaixo)
 ```
+
+Em Linux/macOS os mesmos comandos funcionam com `cp` e um editor à escolha.
 
 > Se `npm install` falhar por certificado em redes corporativas (proxy com
 > inspeção TLS), configure o CA da empresa ou use
-> `npm config set strict-ssl false` apenas nessa máquina.
+> `npm config set strict-ssl false` apenas nesse servidor.
 
 No Supabase → **SQL Editor**, execute a migration:
 
@@ -81,6 +87,8 @@ supabase/migrations/20261209000100_whatsapp_bot.sql
 | `WHATSAPP_MIN_HORAS_DIARIO` | não | Horas mínimas entre resumos — omissão `20` |
 | `WHATSAPP_PAINEL_TOKEN` | recomendado | Protege as rotas `/api/*` do painel |
 | `WHATSAPP_LINK_PAINEL` | não | Link do painel incluído nas mensagens |
+| `WHATSAPP_DIR_LOGS` | não | Pasta dos logs diários — omissão `./logs` |
+| `LOG_NIVEL` | não | `debug` \| `info` \| `warn` \| `error` \| `silent` |
 
 ### 2. Ligar o WhatsApp (primeira vez) — Baileys
 
@@ -96,6 +104,10 @@ npm start         # e abra o painel em http://localhost:3001 → «📱 Mostrar 
 ```
 
 No telemóvel: **WhatsApp → Dispositivos ligados → Ligar dispositivo** e leia o QR.
+
+No Windows Server use os atalhos: `scripts\windows\ligar-whatsapp.cmd` (QR),
+`ligar-whatsapp.cmd 258841234567` (código), `ver-grupos.cmd`, `iniciar-bot.cmd`
+e `estado-bot.cmd`.
 
 **B) Código de emparelhamento (8 dígitos) — melhor em servidor sem ecrã**
 
@@ -148,26 +160,72 @@ omissão), processa a fila de relatórios e envia o resumo diário uma vez por d
 a partir da hora configurada. Se a ligação cair, o bot tenta reconectar com
 espera progressiva (até 8 tentativas) e retoma os avisos automaticamente.
 
-### Manter a correr 24/7
+### Manter a correr 24/7 — Windows Server (Node.js nativo, sem Docker)
 
-**Docker (recomendado).** Os volumes guardam a sessão entre reinícios:
+Requisitos: **Windows Server 2016+** e **Node.js 20 ou 22 LTS** (x64) instalado
+a partir de [nodejs.org](https://nodejs.org) — inclui `npm`.
 
-```bash
-cd automation/whatsapp
-cp .env.example .env        # preencher
-docker compose up -d --build
-docker compose logs -f
+```powershell
+# 1. Obter o código
+git clone https://github.com/mipdocumentos/Mip-Documentos.git C:\MipDocumentos
+cd C:\MipDocumentos\automation\whatsapp
 
-# primeira ligação dentro do contentor:
-docker compose exec bot node src/index.js --pareamento --numero 258841234567
+# 2. Dependências e configuração
+npm install
+Copy-Item .env.example .env
+notepad .env          # SUPABASE_SERVICE_ROLE_KEY, grupo, números de gestor
+
+# 3. Ligar o WhatsApp (uma única vez)
+.\scripts\windows\ligar-whatsapp.cmd 258841234567   # código de 8 dígitos
+#   ou, com QR:  .\scripts\windows\ligar-whatsapp.cmd
+
+# 4. Descobrir o grupo e guardar o JID no .env (WHATSAPP_GRUPO_JID=...@g.us)
+.\scripts\windows\ver-grupos.cmd
+
+# 5. Instalar como Serviço do Windows (arranca com o servidor)
+#    PowerShell COMO ADMINISTRADOR:
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\instalar-servico.ps1
 ```
 
-**systemd (VPS).** Ficheiro pronto em `deploy/mip-whatsapp.service`; as
-instruções estão no topo do próprio ficheiro (utilizador `mipbot`, `.env`,
-`systemctl enable --now mip-whatsapp`, `journalctl -u mip-whatsapp -f`).
+O serviço `MipDocumentosWhatsApp` arranca automaticamente com o Windows e é
+reiniciado pelo próprio Windows se o processo terminar (1 min, depois 5 min).
 
-Em ambos os casos o painel fica em `:3001` e `/health` devolve o estado da
-sessão — use-o no monitor de uptime.
+Gestão:
+
+```powershell
+Get-Service MipDocumentosWhatsApp            # estado
+Start-Service MipDocumentosWhatsApp          # iniciar
+Stop-Service  MipDocumentosWhatsApp          # parar
+Restart-Service MipDocumentosWhatsApp        # reiniciar (após alterar .env)
+.\scripts\windows\estado-bot.cmd           # diagnóstico completo
+Get-Content .\logs\bot-$(Get-Date -f yyyy-MM-dd).log -Tail 50 -Wait   # logs
+```
+
+Para remover o serviço (a sessão do WhatsApp é mantida):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\desinstalar-servico.ps1
+# com remoção das credenciais:  ... -ApagarSessao
+```
+
+**Notas específicas do Windows**
+
+| Tema | O que fazer |
+|---|---|
+| Consola | Um Serviço não tem janela: os logs vão para `logs\bot-AAAA-MM-DD.log` (rotação de 14 dias) |
+| Firewall | O painel escuta em `0.0.0.0:3001`; liberte a porta só na rede interna: `New-NetFirewallRule -DisplayName "MIP WhatsApp" -Direction Inbound -LocalPort 3001 -Protocol TCP -Action Allow` |
+| Suspensão/energia | Em servidor, defina o plano de energia em «Alto desempenho» para o processo não ser suspenso |
+| Conta do serviço | Por omissão corre como `LocalSystem`; use `-Conta "DOMINIO\mipbot"` para uma conta dedicada (precisa de acesso de escrita a `sessao\`, `dados\` e `logs\`) |
+| Actualizar o bot | `cd C:\MipDocumentos && git pull && cd automation\whatsapp && npm install`, depois `Restart-Service MipDocumentosWhatsApp` (a sessão mantém-se) |
+| Antivírus | Adicione `C:\MipDocumentos\automation\whatsapp\sessao` às exclusões: está em escrita constante e não deve ser analisado |
+
+**Alternativas de execução contínua**
+
+- Janela manual: `scripts\windows\iniciar-bot.cmd` (duplo clique) — útil só para testes.
+- Agendador de Tarefas (se não quiser usar serviços): tarefa «Ao iniciar o
+  computador», programa `node.exe`, argumentos `src\index.js`, «Iniciar em»
+  `C:\MipDocumentos\automation\whatsapp`, com «Reiniciar a cada falha».
+- Cron/serviço externo: `npm run ronda` com `WHATSAPP_CANAL=webhook`.
 
 ### Comandos no grupo
 
@@ -265,6 +323,14 @@ npm test        # 32 testes: risco, mensagens, agendador, comandos, bot, sessão
 npm run check   # sintaxe + testes
 ```
 
+## Requisitos por plataforma
+
+| Sistema | Como correr | Notas |
+|---|---|---|
+| **Windows Server 2016+** | Serviço do Windows (`scripts/windows/instalar-servico.ps1`) | Sem Docker. Logs em `logs\`; controlo por `Get-Service`/`sc.exe` |
+| Windows 10/11 (teste) | `scripts/windows/iniciar-bot.cmd` | Janela aberta; fechar a janela pára o bot |
+| Linux (VPS) | `systemd`, `pm2` ou `nohup node src/index.js` | Node 20/22 |
+
 ## Segurança
 
 - `SUPABASE_SERVICE_ROLE_KEY` e a sessão do WhatsApp ficam **só no servidor**;
@@ -298,11 +364,16 @@ automation/whatsapp/
 │   ├── flags.js         silenciar/ativar
 │   └── logger.js
 ├── publico/index.html   painel de operação
-├── scripts/preview.js   pré-visualização das mensagens
-├── deploy/
-│   └── mip-whatsapp.service   serviço systemd
-├── Dockerfile           imagem de produção
-├── docker-compose.yml   execução 24/7 com volumes
+├── scripts/
+│   ├── preview.js       pré-visualização das mensagens
+│   └── windows/         scripts nativos do Windows Server
+│       ├── instalar-servico.ps1     instala o Serviço do Windows
+│       ├── desinstalar-servico.ps1  remove o serviço
+│       ├── iniciar-bot.cmd          arranque manual (janela)
+│       ├── ligar-whatsapp.cmd       QR ou código de emparelhamento
+│       ├── ver-grupos.cmd           lista grupos / JID
+│       └── estado-bot.cmd           diagnóstico completo
+├── logs/                logs diários (gerado, ignorado pelo Git)
 ├── tests/bot.test.js    32 testes
 └── .env.example
 ```

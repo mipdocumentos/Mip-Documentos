@@ -8,6 +8,7 @@ node_modules/
 # Sessão do WhatsApp (credenciais de dispositivo ligado)
 automation/whatsapp/sessao/
 automation/whatsapp/dados/
+automation/whatsapp/logs/
 
 # Ferramentas
 .wrangler/

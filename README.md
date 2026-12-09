@@ -75,20 +75,27 @@ O bot em `automation/whatsapp/` mantém o grupo da empresa informado sobre o est
 A regra de risco é a mesma da aplicação (incluindo os 90 dias para documentos de estrangeiros).
 A aplicação já inclui o botão **📲 Resumo para WhatsApp** (aba Relatório) e regista automaticamente um pedido de relatório ao guardar documentos; um trigger SQL faz o mesmo para alterações feitas directamente na base de dados.
 
-### Arranque rápido
+### Arranque rápido (Windows Server — Node.js nativo)
 
-```bash
-cd automation/whatsapp
+Requisito: **Node.js 20 ou 22 LTS**. Não é necessário Docker.
+
+```powershell
+cd C:\MipDocumentos\automation\whatsapp
 npm install
-cp .env.example .env      # SUPABASE_SERVICE_ROLE_KEY, grupo e números de gestor
-npm run demo              # painel + mensagens de exemplo (sem credenciais)
+Copy-Item .env.example .env      # SUPABASE_SERVICE_ROLE_KEY, grupo, números de gestor
 
-npm run qr                                    # 1. ligar o número por QR code
-#   ou, sem ecrã:
-npm run pareamento -- --numero 258841234567    #    código de 8 dígitos no telemóvel
-npm run grupos                                # 2. descobrir o JID do grupo
-npm start                                     # 3. bot + agendador + painel (:3001)
+.\scripts\windows\ligar-whatsapp.cmd 258841234567   # 1. ligar o número (código de 8 dígitos)
+#   ou por QR:  .\scripts\windows\ligar-whatsapp.cmd
+.\scripts\windows\ver-grupos.cmd                    # 2. descobrir o JID do grupo
+
+# 3. instalar como Serviço do Windows (PowerShell como Administrador)
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\instalar-servico.ps1
 ```
+
+O serviço `MipDocumentosWhatsApp` arranca com o servidor e reinicia sozinho se
+falhar. Diagnóstico: `scripts\windows\estado-bot.cmd`; logs em
+`automation/whatsapp/logs\bot-AAAA-MM-DD.log`. Para testar antes de instalar:
+`npm run demo` (dados de exemplo, sem credenciais).
 
 A ligação usa [Baileys](https://github.com/WhiskeySockets/Baileys) 7 — uma sessão
 normal de WhatsApp, por isso **funciona em grupos** (a Cloud API oficial da Meta
@@ -101,12 +108,14 @@ No painel: QR code em imagem, «Obter código» de emparelhamento e «Terminar s
 
 ### Manter a correr 24/7
 
-- **Docker**: `docker compose up -d --build` em `automation/whatsapp/`
-  (`Dockerfile` + `docker-compose.yml`, volumes para sessão e dados, `restart: unless-stopped`).
-- **systemd**: `deploy/mip-whatsapp.service` (instruções no topo do ficheiro).
+- **Windows Server**: Serviço do Windows via `scripts\windows\instalar-servico.ps1`
+  (`Get-Service`/`Restart-Service`, ou `scripts\windows\estado-bot.cmd` para diagnóstico).
+- **Linux (VPS)**: `systemd`, `pm2` ou `nohup node src/index.js`.
 - **Cron / GitHub Actions**: `npm run ronda` com `WHATSAPP_CANAL=webhook`.
 
 `GET /health` devolve o estado da ligação e da sessão — use-o no monitor de uptime.
+Instruções completas, firewall, conta de serviço e actualizações:
+[`automation/whatsapp/README.md`](automation/whatsapp/README.md#manter-a-correr-247--windows-server-nodejs-nativo-sem-docker).
 
 Antes, execute no Supabase a migration `supabase/migrations/20261209000100_whatsapp_bot.sql`
 (já incluída em `supabase/schema-producao.sql`). A chave `service_role` fica **só** no `.env`

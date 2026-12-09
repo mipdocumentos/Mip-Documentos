@@ -500,3 +500,61 @@ test('bot: expõe emparelhamento e terminação de sessão do canal', async () =
   assert.equal(r.codigo, '1234-5678');
   assert.equal(await bot.terminarSessao(), 7);
 });
+
+// ---------- Logs em ficheiro (Serviço Windows sem consola) ----------
+const { criarLogger, criarEscritorFicheiro, dataLocal } = require('../src/logger');
+
+test('logger: escreve linha diária em disco com nível e respeita LOG_NIVEL', () => {
+  const dir = pastaTemporaria();
+  const log = criarLogger('info', { directorio: dir, consola: false });
+  log.debug('não deve aparecer');
+  log.info('olá', { a: 1 });
+  log.warn('atenção');
+  log.error(new Error('falha'));
+
+  const ficheiro = path.join(dir, `bot-${dataLocal()}.log`);
+  assert.ok(fs.existsSync(ficheiro), 'ficheiro do dia em falta');
+  const conteudo = fs.readFileSync(ficheiro, 'utf8');
+  assert.doesNotMatch(conteudo, /não deve aparecer/);
+  assert.match(conteudo, /INFO\s+olá \{"a":1\}/);
+  assert.match(conteudo, /WARN\s+atenção/);
+  assert.match(conteudo, /ERROR\s+Error: falha/);
+});
+
+test('logger: rotação apaga logs com mais de 14 dias', () => {
+  const dir = pastaTemporaria();
+  const antigo = path.join(dir, 'bot-2020-01-01.log');
+  fs.writeFileSync(antigo, 'velho');
+  const velho = (Date.now() - 20 * 86400000) / 1000;
+  fs.utimesSync(antigo, velho, velho);
+
+  const escrever = criarEscritorFicheiro(dir, 14);
+  escrever('linha nova');
+  assert.equal(fs.existsSync(antigo), false, 'log antigo devia ser apagado');
+  assert.ok(fs.existsSync(path.join(dir, `bot-${dataLocal()}.log`)));
+});
+
+test('logger: directoria inválida não impede o bot de arrancar', () => {
+  const log = criarLogger('error', { directorio: '/caminho/que/nao/existe/e/nao/pode', consola: false });
+  assert.doesNotThrow(() => log.error('mensagem'));
+});
+
+// ---------- Comandos locais sem Supabase (Windows) ----------
+test('config: comandos locais funcionam sem credenciais Supabase', () => {
+  const { carregarConfigLocal, caminhoAbsoluto, RAIZ } = require('../src/config');
+  const config = carregarConfigLocal({});
+  assert.equal(config.sessao, path.join(RAIZ, 'sessao'));
+  assert.equal(config.logs, path.join(RAIZ, 'logs'));
+  assert.equal(config.canal, 'baileys');
+
+  const dir = pastaTemporaria();
+  fs.writeFileSync(path.join(dir, 'creds.json'), JSON.stringify({ me: { id: '258841234567:1@s.whatsapp.net' } }));
+  const comSessao = carregarConfigLocal({ WHATSAPP_SESSAO_DIR: dir, LOG_NIVEL: 'warn' });
+  assert.equal(comSessao.sessao, dir);
+  assert.equal(comSessao.logNivel, 'warn');
+  assert.equal(sessao.temCredenciais(comSessao.sessao), true);
+
+  // Caminho absoluto mantém-se; relativo resolve contra a pasta do bot.
+  assert.equal(caminhoAbsoluto('/tmp/x', '/y'), '/tmp/x');
+  assert.equal(caminhoAbsoluto('sessao', '/y'), path.join(RAIZ, 'sessao'));
+});

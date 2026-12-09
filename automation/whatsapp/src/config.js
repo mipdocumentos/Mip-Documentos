@@ -69,6 +69,42 @@ function paraJidGrupo(entrada) {
   return '';
 }
 
+/** Caminhos relativos passam a absolutos a partir da pasta do bot (independe do cwd). */
+function caminhoAbsoluto(valor, porOmissao) {
+  if (!valor) return porOmissao;
+  const texto = String(valor).trim();
+  if (!texto) return porOmissao;
+  return path.isAbsolute(texto) ? texto : path.resolve(RAIZ, texto);
+}
+
+/**
+ * Configuração sem exigir Supabase — para comandos locais (--sessao,
+ * --terminar-sessao) que não falam com a base de dados.
+ */
+function carregarConfigLocal(env = process.env) {
+  try {
+    return carregarConfig(env);
+  } catch {
+    const data = carregarEnvCompleto(env);
+    return {
+      supabase: { url: String(data.SUPABASE_URL || ''), serviceKey: data.SUPABASE_SERVICE_ROLE_KEY || '' },
+      sessao: caminhoAbsoluto(data.WHATSAPP_SESSAO_DIR, path.join(RAIZ, 'sessao')),
+      dados: caminhoAbsoluto(data.WHATSAPP_DIR_DADOS, path.join(RAIZ, 'dados')),
+      logs: caminhoAbsoluto(data.WHATSAPP_DIR_LOGS, path.join(RAIZ, 'logs')),
+      canal: data.WHATSAPP_CANAL || 'baileys',
+      logNivel: data.LOG_NIVEL || 'info',
+      grupo: { jid: '', nome: '', convite: '', autoDetectar: false },
+      admins: [],
+      comandos: false,
+      horario: { horaAlerta: 8, minHorasDiario: 20, intervaloMin: 5 },
+      envio: { linkPainel: '', maxDetalhes: 8, registarEnvios: false },
+      pareamento: { numero: '', esperar: false },
+      servidor: { porta: 3001, expor: false, token: '' },
+      webhook: { url: '', token: '' },
+    };
+  }
+}
+
 function carregarConfig(env = process.env) {
   const data = carregarEnvCompleto(env);
 
@@ -88,7 +124,7 @@ function carregarConfig(env = process.env) {
       url: data.WHATSAPP_WEBHOOK_URL || '',
       token: data.WHATSAPP_WEBHOOK_TOKEN || '',
     },
-    sessao: data.WHATSAPP_SESSAO_DIR || path.join(RAIZ, 'sessao'),
+    sessao: caminhoAbsoluto(data.WHATSAPP_SESSAO_DIR, path.join(RAIZ, 'sessao')),
     admins: lista(data.WHATSAPP_ADMIN_NUMEROS).map(paraJid),
     comandos: bool(data.WHATSAPP_COMANDOS, true),
     horario: {
@@ -114,7 +150,8 @@ function carregarConfig(env = process.env) {
       token: data.WHATSAPP_PAINEL_TOKEN || '',
     },
     logNivel: data.LOG_NIVEL || 'info',
-    dados: data.WHATSAPP_DIR_DADOS || path.join(RAIZ, 'dados'),
+    dados: caminhoAbsoluto(data.WHATSAPP_DIR_DADOS, path.join(RAIZ, 'dados')),
+    logs: caminhoAbsoluto(data.WHATSAPP_DIR_LOGS, path.join(RAIZ, 'logs')),
   };
 
   if (!config.supabase.url || !config.supabase.serviceKey) {
@@ -134,4 +171,4 @@ function carregarEnvCompleto(env = process.env) {
   return { ...env };
 }
 
-module.exports = { carregarConfig, carregarEnv, paraJid, paraJidGrupo, bool, numero, lista, RAIZ };
+module.exports = { carregarConfig, carregarConfigLocal, carregarEnv, paraJid, paraJidGrupo, bool, numero, lista, caminhoAbsoluto, RAIZ };
