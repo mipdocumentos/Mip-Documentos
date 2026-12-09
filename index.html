@@ -13,7 +13,7 @@
 <body>
 <header>
   <div class="logo">📋 MIP <span>DOCUMENTOS</span><div class="sub">Gestão de documentos, taxas e anexos</div></div>
-  <nav>
+  <nav aria-label="Navegação principal">
     <button class="active" id="nav-dash" data-bind-click="1">Dashboard</button>
     <button id="nav-docs" data-bind-click="2">Documentos</button>
     <button id="nav-cal" data-bind-click="3">Calendário</button>
@@ -23,7 +23,7 @@
   </nav>
   <div class="hbtn">
     <span id="who" class="mini inline-style-1"></span>
-    <select class="emp" id="selEmp" data-bind-change="7"></select>
+    <select class="emp" aria-label="Filtrar por empresa" id="selEmp" data-bind-change="7"></select>
     <button class="btn btn-t" data-bind-click="8">🏢 Empresas</button>
     <button class="btn btn-p" data-bind-click="9">+ Novo documento</button>
     <button class="btn btn-o" data-bind-click="10">Sair</button>
@@ -32,8 +32,8 @@
 <div class="login-bg" id="loginBg"><div class="login-box">
  <div class="logo inline-style-2">📋 MIP <span>DOCUMENTOS</span></div>
  <p class="mini inline-style-3">Acesso restrito — entre com a sua conta</p>
- <input type="email" id="loginUser" placeholder="Email" autocomplete="username" data-bind-keydown="11">
- <input type="password" id="loginPass" placeholder="Password" autocomplete="current-password" data-bind-keydown="12" class="inline-style-4">
+ <input type="email" aria-label="Email" id="loginUser" placeholder="Email" autocomplete="username" data-bind-keydown="11">
+ <input type="password" aria-label="Password" id="loginPass" placeholder="Password" autocomplete="current-password" data-bind-keydown="12" class="inline-style-4">
  <button class="btn btn-p inline-style-5" data-bind-click="13">Entrar</button>
  <p class="mini inline-style-6">Acesso com email e password<br>(contas criadas pelo administrador —<br>passwords protegidas com encriptação no servidor)</p>
 </div></div>
@@ -48,11 +48,12 @@
 
 <div id="tab-docs" class="inline-style-8">
   <div class="toolbar">
-    <input id="q" placeholder="🔎 Pesquisar por nome, nº, entidade, responsável..." data-bind-input="14">
-    <select id="fCat" data-bind-change="15"><option value="">Todas as categorias</option><option>Municipal</option><option>Fiscal / Laboral</option><option>Institucional</option></select>
-    <select id="fSt" data-bind-change="16"><option value="">Todos os estados</option><option value="red">🔴 Expirados</option><option value="orange">🟠 Críticos</option><option value="yellow">🟡 Atenção</option><option value="green">🟢 OK</option></select>
+    <input aria-label="Pesquisar documentos" id="q" placeholder="🔎 Pesquisar por nome, nº, entidade, responsável..." data-bind-input="14">
+    <select aria-label="Filtrar por categoria" id="fCat" data-bind-change="15"><option value="">Todas as categorias</option><option>Municipal</option><option>Fiscal / Laboral</option><option>Institucional</option></select>
+    <select aria-label="Filtrar por estado" id="fSt" data-bind-change="16"><option value="">Todos os estados</option><option value="red">🔴 Expirados</option><option value="orange">🟠 Críticos</option><option value="yellow">🟡 Atenção</option><option value="green">🟢 OK</option></select>
   </div>
-  <div class="tblwrap">
+  <p class="scroll-hint">Deslize horizontalmente para ver todas as colunas.</p>
+  <div class="tblwrap table-scroll" tabindex="0" role="region" aria-label="Tabela de documentos, deslocável horizontalmente">
   <table>
     <thead><tr><th>Documento / Taxa</th><th>Empresa</th><th>Categoria</th><th>Próx. vencimento</th><th>Estado</th><th>Valor</th><th>Anexo</th></tr></thead>
     <tbody id="tbody"></tbody>
@@ -67,8 +68,9 @@
 
 <div id="tab-cal" class="inline-style-8">
   <div class="card">
-    <div class="calhead"><button class="btn btn-o" data-bind-click="17">‹</button><h2 id="calTitle"></h2><button class="btn btn-o" data-bind-click="18">›</button></div>
-    <div class="cal" id="cal"></div>
+    <div class="calhead"><button class="btn btn-o" aria-label="Mês anterior" data-bind-click="17">‹</button><h2 id="calTitle"></h2><button class="btn btn-o" aria-label="Mês seguinte" data-bind-click="18">›</button></div>
+    <p class="scroll-hint">Deslize horizontalmente para ver o calendário completo.</p>
+    <div class="calendar-scroll" tabindex="0" role="region" aria-label="Calendário, deslocável horizontalmente"><div class="cal" id="cal"></div></div>
   </div>
 </div>
 
@@ -99,8 +101,8 @@
 <div class="modal-bg" id="mAdd"><div class="modal">
   <h3>➕ Registar documento / taxa</h3>
   <div class="fgrid">
-    <div class="fg full"><label class="req">Empresa / Cliente</label><select id="fEmp"></select></div>
-    <div class="fg full"><label class="req">Tipo</label><select id="fTipo">
+    <div class="fg full"><label class="req" for="fEmp">Empresa / Cliente</label><select id="fEmp"></select></div>
+    <div class="fg full"><label class="req" for="fTipo">Tipo</label><select id="fTipo">
       <option>Taxa de Atividade Económica (TAE)</option><option>Taxa de Letreiro</option>
       <option>Taxa de Resíduos Sólidos</option><option>Taxa de Publicidade</option>
       <option>Imposto Predial Autárquico</option><option>Relação Nominal — Direcção do Trabalho</option>
@@ -122,18 +124,18 @@
       <option>Licença de Higiene e Segurança</option><option>Contrato de Arrendamento</option>
       <option>Seguro dos Trabalhadores</option><option>Outro</option>
     </select></div>
-    <div class="fg"><label>Nº / Referência</label><input id="fNum" placeholder="Ex.: TAE-2026/001"></div>
-    <div class="fg"><label>Entidade emissora</label><input id="fEnt" placeholder="Ex.: Conselho Municipal"></div>
-    <div class="fg"><label>Data de emissão</label><input type="date" id="fEmi"></div>
-    <div class="fg"><label class="req">Válido até / próx. pagamento</label><input type="date" id="fVal"></div>
-    <div class="fg"><label>Periodicidade</label><select id="fPer"><option>Único</option><option>Mensal</option><option>Trimestral</option><option>Anual</option></select></div>
-    <div class="fg"><label>Regime tributário (IVA/IRPC)</label><select id="fRegime"><option value="">N/A</option><option>IVA — Crédito (vence dia 15)</option><option>IVA — Pagamento (vence último dia)</option><option>IRPC — ISPC/Simplificado (trimestral)</option></select></div>
-    <div class="fg"><label>Valor (MZN)</label><input type="number" id="fValor" placeholder="0.00" step="0.01"></div>
-    <div class="fg"><label>Responsável</label><input id="fResp" placeholder="Ex.: Contabilista"></div>
-    <div class="fg"><label>Local físico do original</label><input id="fLoc" placeholder="Ex.: Gaveta 2, Pasta azul"></div>
-    <div class="fg full"><label>Observações</label><textarea id="fObs" rows="2"></textarea></div>
+    <div class="fg"><label for="fNum">Nº / Referência</label><input id="fNum" placeholder="Ex.: TAE-2026/001"></div>
+    <div class="fg"><label for="fEnt">Entidade emissora</label><input id="fEnt" placeholder="Ex.: Conselho Municipal"></div>
+    <div class="fg"><label for="fEmi">Data de emissão</label><input type="date" id="fEmi"></div>
+    <div class="fg"><label class="req" for="fVal">Válido até / próx. pagamento</label><input type="date" id="fVal"></div>
+    <div class="fg"><label for="fPer">Periodicidade</label><select id="fPer"><option>Único</option><option>Mensal</option><option>Trimestral</option><option>Anual</option></select></div>
+    <div class="fg"><label for="fRegime">Regime tributário (IVA/IRPC)</label><select id="fRegime"><option value="">N/A</option><option>IVA — Crédito (vence dia 15)</option><option>IVA — Pagamento (vence último dia)</option><option>IRPC — ISPC/Simplificado (trimestral)</option></select></div>
+    <div class="fg"><label for="fValor">Valor (MZN)</label><input type="number" id="fValor" placeholder="0.00" step="0.01"></div>
+    <div class="fg"><label for="fResp">Responsável</label><input id="fResp" placeholder="Ex.: Contabilista"></div>
+    <div class="fg"><label for="fLoc">Local físico do original</label><input id="fLoc" placeholder="Ex.: Gaveta 2, Pasta azul"></div>
+    <div class="fg full"><label for="fObs">Observações</label><textarea id="fObs" rows="2"></textarea></div>
     <div class="fg full"><label class="req">Anexar documento (PDF / imagem, máx. 2 MB)</label>
-      <div class="filebox" id="fBox" data-bind-click="20">📎 Clique para anexar o comprovativo físico digitalizado</div>
+      <button type="button" class="filebox" id="fBox" data-bind-click="20">📎 Clique para anexar o comprovativo físico digitalizado</button>
       <input type="file" id="fFile" accept=".pdf,.jpg,.jpeg,.png" data-bind-change="21" class="inline-style-8">
     </div>
   </div>
@@ -145,14 +147,14 @@
   <h3>🔄 Renovar / Registar pagamento</h3>
   <div class="mini inline-style-14" id="renInfo"></div>
   <div class="fgrid">
-    <div class="fg"><label class="req">Data do pagamento</label><input type="date" id="rData"></div>
-    <div class="fg"><label class="req">Novo vencimento</label><input type="date" id="rVenc"></div>
-    <div class="fg"><label class="req">Valor pago (MZN)</label><input type="number" id="rValor" step="0.01"></div>
+    <div class="fg"><label class="req" for="rData">Data do pagamento</label><input type="date" id="rData"></div>
+    <div class="fg"><label class="req" for="rVenc">Novo vencimento</label><input type="date" id="rVenc"></div>
+    <div class="fg"><label class="req" for="rValor">Valor pago (MZN)</label><input type="number" id="rValor" step="0.01"></div>
     <div class="fg"><label class="req">Anexar comprovativo (máx. 2 MB)</label>
-      <div class="filebox" id="rBox" data-bind-click="24">📎 Clique para anexar o novo comprovativo</div>
+      <button type="button" class="filebox" id="rBox" data-bind-click="24">📎 Clique para anexar o novo comprovativo</button>
       <input type="file" id="rFile" accept=".pdf,.jpg,.jpeg,.png" data-bind-change="25" class="inline-style-8">
     </div>
-    <div class="fg full"><label class="req">Nota / justificativa</label><textarea id="rNota" rows="2" placeholder="Obrigatória se estava expirado"></textarea></div>
+    <div class="fg full"><label class="req" for="rNota">Nota / justificativa</label><textarea id="rNota" rows="2" placeholder="Obrigatória se estava expirado"></textarea></div>
   </div>
   <div class="mactions"><button class="btn btn-o" data-bind-click="26">Cancelar</button><button class="btn btn-p" data-bind-click="27">Confirmar renovação</button></div>
 </div></div>
@@ -162,10 +164,10 @@
   <h3>🏢 Empresas / Clientes</h3>
   <div id="cmpList" class="inline-style-15"></div>
   <div class="fgrid">
-    <div class="fg"><label class="req">Nome da empresa</label><input id="cNome" placeholder="Ex.: Padaria Casa do Pão"></div>
-    <div class="fg"><label>NUIT</label><input id="cNuit" placeholder="000 000 000"></div>
-    <div class="fg"><label>Localização</label><input id="cLoc" placeholder="Cidade — rua, nº"></div>
-    <div class="fg"><label>Contacto</label><input id="cCont" placeholder="Telefone / email"></div>
+    <div class="fg"><label class="req" for="cNome">Nome da empresa</label><input id="cNome" placeholder="Ex.: Padaria Casa do Pão"></div>
+    <div class="fg"><label for="cNuit">NUIT</label><input id="cNuit" placeholder="000 000 000"></div>
+    <div class="fg"><label for="cLoc">Localização</label><input id="cLoc" placeholder="Cidade — rua, nº"></div>
+    <div class="fg"><label for="cCont">Contacto</label><input id="cCont" placeholder="Telefone / email"></div>
   </div>
   <div class="mactions"><button class="btn btn-o" data-bind-click="28">Fechar</button><button class="btn btn-p" data-bind-click="29">+ Adicionar empresa</button></div>
 </div></div>

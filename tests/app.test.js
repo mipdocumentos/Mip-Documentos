@@ -246,3 +246,27 @@ test('dados são carregados após login ou restauração da sessão', () => {
   assert.match(js, /whoAmI\(\);await loadFromDB\(\)/);
   assert.doesNotMatch(js, /gestor123|rh123|conta123/);
 });
+
+test('layout inclui alternativas para ecrãs pequenos e conteúdo largo', () => {
+  const html = readHtml('index.html');
+  const css = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8');
+  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1\.0"/);
+  assert.match(css, /@media\s*\(max-width:\s*1400px\)/);
+  assert.match(css, /@media\s*\(max-width:\s*760px\)/);
+  assert.match(css, /\.table-scroll,\s*\.calendar-scroll\s*\{\s*overflow-x:\s*auto/);
+  assert.match(html, /class="tblwrap table-scroll" tabindex="0" role="region"/);
+  assert.match(html, /class="calendar-scroll" tabindex="0" role="region"/);
+});
+
+test('controlos principais têm nomes acessíveis e anexos podem ser seleccionados pelo teclado', () => {
+  const html = readHtml('index.html');
+  assert.match(html, /<nav aria-label="Navegação principal">/);
+  assert.match(html, /aria-label="Mês anterior"/);
+  assert.match(html, /aria-label="Mês seguinte"/);
+  for (const id of ['fBox', 'rBox']) {
+    assert.match(html, new RegExp(`<button type="button" class="filebox" id="${id}"`));
+  }
+  for (const id of ['fEmp', 'fVal', 'rData', 'rVenc', 'cNome']) {
+    assert.match(html, new RegExp(`<label[^>]*for="${id}"`));
+  }
+});
