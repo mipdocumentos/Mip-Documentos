@@ -60,6 +60,35 @@ Papéis aceites: `gestor` (inclui operações de gestão) e `operador`. A aplica
 - `supabase/migrations/` — migrations SQL correspondentes.
 - `supabase/schema-demo.sql` — schema legado/demo; **não usar em produção**.
 - `tests/` — testes da lógica da aplicação e verificações de integridade.
+- `automation/whatsapp/` — bot de WhatsApp que envia ao grupo da empresa os alertas de vencimento e os relatórios de actualização (ver `automation/whatsapp/README.md`).
+
+## Bot de WhatsApp (grupo da empresa)
+
+O bot em `automation/whatsapp/` mantém o grupo da empresa informado sobre o estado dos documentos:
+
+- **Resumo de vencimentos** (diário e a pedido), no mesmo formato do painel:
+  `🔴 Expirados / em atraso`, `🟠 Críticos (≤15 dias)`, `🟡 Atenção (≤30 dias)` e `🟢 Dentro do prazo`.
+- **Relatório imediato** sempre que um documento é criado, actualizado ou renovado — com vencimento antes → depois, valor, novo estado e anexo.
+- **Aviso de transição** quando um documento expira ou entra em estado crítico (sem repetir todos os dias).
+- **Comandos no grupo**: `!mip estado`, `!mip pendentes`, `!mip enviar`, `!mip grupo`, `!mip silenciar`, `!mip ativar`, `!mip ajuda`.
+
+A regra de risco é a mesma da aplicação (incluindo os 90 dias para documentos de estrangeiros).
+A aplicação já inclui o botão **📲 Resumo para WhatsApp** (aba Relatório) e regista automaticamente um pedido de relatório ao guardar documentos; um trigger SQL faz o mesmo para alterações feitas directamente na base de dados.
+
+### Arranque rápido
+
+```bash
+cd automation/whatsapp
+npm install
+cp .env.example .env      # SUPABASE_SERVICE_ROLE_KEY, grupo e números de gestor
+npm run demo              # painel + mensagens de exemplo (sem credenciais)
+npm start                 # bot + agendador + painel em http://localhost:3001
+```
+
+Antes, execute no Supabase a migration `supabase/migrations/20261209000100_whatsapp_bot.sql`
+(já incluída em `supabase/schema-producao.sql`). A chave `service_role` fica **só** no `.env`
+do bot — nunca no `config.js` do browser. Instruções completas, canais (Baileys por QR ou
+gateway Cloud API) e modo cron em [`automation/whatsapp/README.md`](automation/whatsapp/README.md).
 
 ## Segurança e dados
 
