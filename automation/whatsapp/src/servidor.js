@@ -82,12 +82,15 @@ function criarServidor({ bot, config, logger = console }) {
       }
 
       if (req.method === 'GET' && rota === '/health') {
+        const sessao = bot.estadoSessao ? bot.estadoSessao() : null;
         json(res, 200, {
           ok: true,
           pronto: Boolean(bot.pronto()),
           canal: config.canal,
           grupo: bot.grupoJid() || null,
-          sessao: bot.estadoSessao ? bot.estadoSessao() : null,
+          grupoInfo: bot.grupoInfo || null,
+          sessao,
+          ultimoEnvio: bot.ultimoEnvio ? bot.ultimoEnvio() : null,
         });
         return;
       }
@@ -142,13 +145,72 @@ function criarServidor({ bot, config, logger = console }) {
 
       if (req.method === 'POST' && rota === '/api/grupo') {
         const corpo = await lerCorpo(req);
-        const jid = await bot.definirGrupo(corpo.jid || corpo.convite || '');
-        json(res, 200, { ok: true, jid });
+        const entrada = String(corpo.jid || corpo.convite || '').trim();
+        if (!entrada) {
+          json(res, 400, { ok: false, erro: 'Indique o JID do grupo ou o link de convite.' });
+          return;
+        }
+        const jid = await bot.definirGrupo(entrada);
+        let info = null;
+        try {
+          if (typeof bot.canal.infoGrupo === 'function') {
+            info = await bot.canal.infoGrupo(jid);
+            bot.grupoInfo = info;
+            await bot.aoLigar();
+          }
+        } catch (e) {
+          json(res, 200, { ok: true, jid, aviso: `Grupo definido, mas não foi possível confirmar o acesso: ${e.message}` });
+          return;
+        }
+        json(res, 200, { ok: true, jid, info });
         return;
       }
 
       if (req.method === 'GET' && rota === '/api/qr') {
-        json(res, 200, { ok: true, qr: bot.qrAtual(), pronto: Boolean(bot.pronto()) });
+        const conteudo = bot.qrAtual();
+        let imagem = null;
+        if (conteudo) {
+          try {
+            const qr = require('./qr');
+            imagem = await qr.paraImagem(conteudo);
+          } catch {
+            imagem = { dataUrl: null, suportado: false };
+          }
+        }
+        json(res, 200, {
+          ok: true,
+          pronto: Boolean(bot.pronto()),
+          qr: imagem ? imagem.dataUrl : null,
+          qrTexto: conteudo || null,
+          // `suportado` diz se o pacote qrcode existe; a imagem é o que importa.
+          imagemSuportada: Boolean(imagem),
+          pareamento: bot.estadoSessao ? bot.estadoSessao().pareamento : null,
+          sessao: bot.estadoSessao ? bot.estadoSessao() : null,
+        });
+        return;
+      }
+
+      // Emparelhamento por número (sem QR): devolve o código de 8 dígitos.
+      if (req.method === 'POST' && rota === '/api/pareamento') {
+        const corpo = await lerCorpo(req);
+        if (!corpo.numero) {
+          json(res, 400, { ok: false, erro: 'Indique o número com indicativo (ex.: 258841234567).' });
+          return;
+        }
+        const resultado = await bot.pedirCodigoPareamento(corpo.numero);
+        json(res, 200, {
+          ok: true,
+          numero: resultado.numero,
+          codigo: resultado.codigo,
+          instrucoes: 'No telemóvel: WhatsApp → Dispositivos ligados → Ligar com número de telefone → introduza este código.',
+        });
+        return;
+      }
+
+      // Terminar sessão (equivalente a desligar o dispositivo no telemóvel).
+      if (req.method === 'POST' && rota === '/api/sessao/terminar') {
+        const apagados = await bot.terminarSessao();
+        json(res, 200, { ok: true, apagados });
         return;
       }
 

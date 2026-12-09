@@ -41,6 +41,8 @@
   #qr img{width:240px;height:240px;image-rendering:pixelated;border:8px solid #fff;border-radius:8px;background:#fff}
   pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;font-size:12px;overflow:auto;max-height:280px;white-space:pre-wrap}
   .empty{padding:14px;color:var(--mut);font-size:13px}
+  .codigo{font-size:30px;font-weight:700;letter-spacing:8px;color:var(--navy);background:#e6f7f3;border:1px dashed #0d9488;border-radius:10px;padding:12px 18px;display:inline-block;margin-bottom:8px}
+  code{background:#eef2f7;padding:1px 5px;border-radius:4px;font-size:12px}
   .erro{background:#fee2e2;color:#7f1d1d;padding:10px 12px;border-radius:8px;font-size:13px;margin-bottom:12px;display:none}
   ul.lista{list-style:none;font-size:13px}
   ul.lista li{padding:7px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
@@ -77,11 +79,18 @@
 
   <div class="panel">
     <h2>Ligação do WhatsApp</h2>
+    <p class="mini" id="sessaoInfo" style="margin-bottom:10px">—</p>
     <div class="row">
       <button id="btnQr" class="sec">📱 Mostrar QR code</button>
       <button id="btnGrupos" class="sec">👥 Listar grupos</button>
+      <button id="btnTerminar" class="sec">🚪 Terminar sessão</button>
     </div>
     <div id="qr" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:14px">
+      <input id="numeroPareamento" placeholder="Emparelhar por número (ex.: 258841234567)" inputmode="numeric" autocomplete="off">
+      <button id="btnPareamento" class="sec">🔢 Obter código</button>
+    </div>
+    <div id="pareamento" style="margin-top:10px"></div>
     <div id="grupos" style="margin-top:12px"></div>
   </div>
 
@@ -129,6 +138,7 @@
     pill('pillCanal','canal: '+(dados.canal||'—'),'');
     pill('pillLigacao',dados.pronto?'● ligado':'● desligado',dados.pronto?'on':'off');
     pill('pillGrupo',dados.grupo?('grupo: '+dados.grupo):'grupo: por definir',dados.grupo?'on':'');
+    if(dados.sessao)aplicarSessao(dados.sessao);
 
     var p=dados.pendentes||[];
     $('pendentes').innerHTML=p.length?p.map(function(d){
@@ -164,11 +174,55 @@
     mostrarErro('');
     pedir('/api/ronda',{method:'POST',body:'{}'}).then(carregar).catch(function(e){mostrarErro(e.message);});
   });
+  function mostrarQr(j){
+    if(j.pronto){$('qr').innerHTML='<p class="mini">✅ Sessão já ligada. Não é necessário QR code.</p>';return;}
+    if(j.qr){
+      $('qr').innerHTML='<img alt="QR code para ligar o WhatsApp" src="'+j.qr+'"><p class="mini">WhatsApp → Dispositivos ligados → Ligar dispositivo.</p>';
+      return;
+    }
+    if(j.qrTexto&&!j.imagemSuportada){
+      $('qr').innerHTML='<p class="mini">QR gerado, mas o pacote <code>qrcode</code> não está instalado.<br>Use <code>npm run qr</code> no terminal ou o emparelhamento por número abaixo.</p>';
+      return;
+    }
+    $('qr').innerHTML='<p class="mini">Sem QR pendente — '+(j.pronto?'sessão já ligada.':'a ligação ainda está a iniciar; tente novamente em alguns segundos.')+'</p>';
+  }
+
+  function aplicarSessao(s){
+    if(!s)return;
+    var partes=[];
+    partes.push(s.credenciais?'🔐 sessão guardada':'⚠️ sem sessão guardada');
+    if(s.numero)partes.push('+'+s.numero);
+    if(typeof s.ficheiros==='number')partes.push(s.ficheiros+' ficheiro(s)');
+    if(s.actualizada)partes.push('actualizada '+new Date(s.actualizada).toLocaleString('pt-PT'));
+    if(s.ultimoErro)partes.push('último erro: '+s.ultimoErro);
+    $('sessaoInfo').textContent=partes.join(' · ');
+  }
+
   $('btnQr').addEventListener('click',function(){
     mostrarErro('');
-    pedir('/api/qr').then(function(j){
-      $('qr').innerHTML=j.qr?'<img alt="QR code para ligar o WhatsApp" src="'+j.qr+'"><p class="mini">WhatsApp → Dispositivos ligados → Ligar dispositivo.</p>':'<p class="mini">Sem QR pendente — '+(j.pronto?'sessão já ligada.':'aguarde a ligação.')+'</p>';
+    pedir('/api/qr').then(function(j){mostrarQr(j);aplicarSessao(j.sessao);}).catch(function(e){mostrarErro(e.message);});
+  });
+
+  $('btnTerminar').addEventListener('click',function(){
+    if(!confirm('Terminar a sessão do WhatsApp?\n\nO dispositivo deixa de estar ligado e será preciso ler um novo QR (ou emparelhar de novo). O histórico do bot mantém-se.'))return;
+    mostrarErro('');
+    pedir('/api/sessao/terminar',{method:'POST',body:'{}'}).then(function(j){
+      $('qr').innerHTML='';$('pareamento').innerHTML='';$('grupos').innerHTML='';
+      $('sessaoInfo').textContent='Sessão terminada. Reinicie o bot e leia o novo QR code.';
+      carregar();
     }).catch(function(e){mostrarErro(e.message);});
+  });
+
+  $('btnPareamento').addEventListener('click',function(){
+    var numero=$('numeroPareamento').value.replace(/[^0-9]/g,'');
+    if(numero.length<8){mostrarErro('Indique o número com indicativo (ex.: 258841234567).');return;}
+    mostrarErro('');
+    $('pareamento').innerHTML='<p class="mini">A pedir código…</p>';
+    pedir('/api/pareamento',{method:'POST',body:JSON.stringify({numero:numero})}).then(function(j){
+      $('pareamento').innerHTML='<div class="codigo">'+esc(j.codigo)+'</div>'+
+        '<p class="mini">No telemóvel: WhatsApp → Dispositivos ligados → <b>Ligar com número de telefone</b> → introduza este código.</p>';
+      setTimeout(function(){pedir('/api/qr').then(function(q){aplicarSessao(q.sessao);if(q.pronto)$('pareamento').innerHTML='<p class="mini">✅ Sessão ligada.</p>';}).catch(function(){});},15000);
+    }).catch(function(e){$('pareamento').innerHTML='';mostrarErro(e.message);});
   });
   $('btnGrupos').addEventListener('click',function(){
     mostrarErro('');

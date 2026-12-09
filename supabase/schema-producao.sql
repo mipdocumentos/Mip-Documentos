@@ -268,8 +268,12 @@ create table if not exists whatsapp_grupos (
   nome text,
   activo boolean not null default true,
   hora_alerta integer not null default 8 check (hora_alerta between 0 and 23),
+  ultima_deteccao_em timestamptz,
   created_at timestamptz not null default now()
 );
+
+-- Instalações anteriores: acrescenta a coluna sem perder dados.
+alter table whatsapp_grupos add column if not exists ultima_deteccao_em timestamptz;
 
 alter table whatsapp_avisos  enable row level security;
 alter table whatsapp_envios  enable row level security;

@@ -101,6 +101,13 @@ function carregarConfig(env = process.env) {
       maxDetalhes: numero(data.WHATSAPP_MAX_DETALHES, 8),
       registarEnvios: bool(data.WHATSAPP_REGISTAR_ENVIOS, true),
     },
+    // Emparelhamento inicial por número (código de 8 dígitos) em vez do QR.
+    pareamento: {
+      numero: String(data.WHATSAPP_PAREAMENTO_NUMERO || '').replace(/[^\d]/g, ''),
+      esperar: bool(data.WHATSAPP_PAREAMENTO_ESPERAR, false),
+    },
+    // Fuso usado nos horários das mensagens.
+    fuso: data.WHATSAPP_FUSO || 'Africa/Maputo',
     servidor: {
       porta: numero(data.WHATSAPP_PORTA, 3001),
       expor: bool(data.WHATSAPP_SERVIDOR, true),

@@ -82,8 +82,31 @@ cd automation/whatsapp
 npm install
 cp .env.example .env      # SUPABASE_SERVICE_ROLE_KEY, grupo e números de gestor
 npm run demo              # painel + mensagens de exemplo (sem credenciais)
-npm start                 # bot + agendador + painel em http://localhost:3001
+
+npm run qr                                    # 1. ligar o número por QR code
+#   ou, sem ecrã:
+npm run pareamento -- --numero 258841234567    #    código de 8 dígitos no telemóvel
+npm run grupos                                # 2. descobrir o JID do grupo
+npm start                                     # 3. bot + agendador + painel (:3001)
 ```
+
+A ligação usa [Baileys](https://github.com/WhiskeySockets/Baileys) 7 — uma sessão
+normal de WhatsApp, por isso **funciona em grupos** (a Cloud API oficial da Meta
+não envia para grupos). A sessão fica em `automation/whatsapp/sessao/`, é
+reutilizada em todos os arranques e nunca vai para o Git. Se a ligação cair, o
+bot reconecta sozinho (espera progressiva, 8 tentativas) e retoma os avisos.
+
+Gestão da sessão: `npm run sessao` (estado), `npm run terminar-sessao` (apagar).
+No painel: QR code em imagem, «Obter código» de emparelhamento e «Terminar sessão».
+
+### Manter a correr 24/7
+
+- **Docker**: `docker compose up -d --build` em `automation/whatsapp/`
+  (`Dockerfile` + `docker-compose.yml`, volumes para sessão e dados, `restart: unless-stopped`).
+- **systemd**: `deploy/mip-whatsapp.service` (instruções no topo do ficheiro).
+- **Cron / GitHub Actions**: `npm run ronda` com `WHATSAPP_CANAL=webhook`.
+
+`GET /health` devolve o estado da ligação e da sessão — use-o no monitor de uptime.
 
 Antes, execute no Supabase a migration `supabase/migrations/20261209000100_whatsapp_bot.sql`
 (já incluída em `supabase/schema-producao.sql`). A chave `service_role` fica **só** no `.env`

@@ -72,12 +72,29 @@ class Bot {
   }
 
   estadoSessao() {
+    const base = typeof this.canal.estadoSessao === 'function' ? this.canal.estadoSessao() : {};
     return {
+      ...base,
       utilizador: this.canal.utilizador || null,
       pronto: Boolean(this.canal.pronto),
       ultimoQr: Boolean(this.canal.ultimoQr),
       tentativas: this.canal.tentativas || 0,
     };
+  }
+
+  /** Código de emparelhamento (sem QR) para ligar o número. */
+  async pedirCodigoPareamento(numero) {
+    if (this.config.canal === 'webhook') throw new Error('O emparelhamento só existe no canal baileys.');
+    if (typeof this.canal.pedirCodigoPareamento !== 'function') throw new Error('Canal sem suporte a emparelhamento.');
+    const { numeroParaPareamento } = require('./sessao');
+    const limpo = numeroParaPareamento(numero);
+    return this.canal.pedirCodigoPareamento(limpo);
+  }
+
+  /** Termina a sessão do WhatsApp e apaga as credenciais locais. */
+  async terminarSessao() {
+    if (typeof this.canal.terminarSessao !== 'function') throw new Error('O canal activo não tem sessão para terminar.');
+    return this.canal.terminarSessao();
   }
 
   ultimoEnvio() {
@@ -175,25 +192,56 @@ class Bot {
     }
   }
 
+  /** Corre sempre que a ligação ao WhatsApp abre (arranque e reconexões). */
+  async aoLigar() {
+    const numero = this.config.grupo.convite;
+    // 1. Resolver o JID do grupo a partir do link de convite.
+    if (numero && !this.jid()) {
+      try {
+        const jid = await this.canal.jidDoConvite(numero);
+        if (jid) await this.definirGrupo(jid);
+      } catch (e) {
+        this.log.warn('Não foi possível resolver o link do grupo:', e.message);
+      }
+    }
+    // 2. Confirmar que o grupo está acessível e guardar o nome.
+    if (this.jid() && typeof this.canal.infoGrupo === 'function') {
+      try {
+        const info = await this.canal.infoGrupo(this.jid());
+        this.grupoInfo = info;
+        this.log.info(`Grupo de destino: ${info.nome} (${info.membros} membros).`);
+      } catch (e) {
+        this.log.warn(`Sem acesso ao grupo ${this.jid()}:`, e.message);
+        this.grupoInfo = { jid: this.jid(), erro: e.message };
+      }
+    }
+    // 3. Memória do grupo na base de dados (sobrevive a reinícios).
+    if (this.estado && typeof this.estado.registarGrupo === 'function' && this.jid()) {
+      try {
+        await this.estado.registarGrupo({ jid: this.jid(), nome: this.grupoInfo ? this.grupoInfo.nome : this.config.grupo.nome });
+      } catch (e) {
+        this.log.debug('Grupo não registado na base de dados:', e.message);
+      }
+    }
+  }
+
   /** Arranca ligação, agendador e servidor HTTP. */
   async iniciar() {
     this.log.info(`A iniciar bot MIP DOCUMENTOS (canal: ${this.config.canal})…`);
 
     if (this.config.canal === 'baileys') {
+      if (typeof this.canal.definirAoAbrir === 'function') {
+        this.canal.definirAoAbrir(() => {
+          this.aoLigar().catch((e) => this.log.warn('Pós-ligação:', e.message));
+        });
+      }
       await this.canal.ligar((qr) => {
         this.log.info('QR disponível em /api/qr (ou na página do painel).');
         if (qr) this.log.debug('QR dataURL gerado.');
       });
       // Com sessão já existente, a ligação abre em segundos; sem ela, aguarda leitura.
       await esperarAte(() => this.canal.pronto, 15000);
-      if (this.config.grupo.convite && this.canal.pronto && !this.jid()) {
-        try {
-          const jid = await this.canal.jidDoConvite(this.config.grupo.convite);
-          if (jid) await this.definirGrupo(jid);
-        } catch (e) {
-          this.log.warn('Não foi possível resolver o link do grupo:', e.message);
-        }
-      }
+      if (this.canal.pronto) await this.aoLigar();
     }
 
     if (this.config.servidor.expor) {

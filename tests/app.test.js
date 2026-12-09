@@ -316,3 +316,42 @@ test('bot de WhatsApp não versione credenciais nem sessão', () => {
   // O exemplo não pode conter uma chave real.
   assert.doesNotMatch(exemplo, /SUPABASE_SERVICE_ROLE_KEY=(eyJ|sb_)/);
 });
+
+test('bot de WhatsApp: deploy 24/7 e gestão de sessão documentados', () => {
+  const raiz = path.join(ROOT, 'automation/whatsapp');
+  assert.ok(fs.existsSync(path.join(raiz, 'Dockerfile')), 'Dockerfile em falta');
+  assert.ok(fs.existsSync(path.join(raiz, 'docker-compose.yml')), 'docker-compose em falta');
+  assert.ok(fs.existsSync(path.join(raiz, 'deploy/mip-whatsapp.service')), 'unit systemd em falta');
+
+  const compose = fs.readFileSync(path.join(raiz, 'docker-compose.yml'), 'utf8');
+  assert.match(compose, /restart: unless-stopped/);
+  assert.match(compose, /\/app\/sessao/, 'volume da sessão em falta');
+  assert.match(compose, /env_file:/);
+
+  const dockerfile = fs.readFileSync(path.join(raiz, 'Dockerfile'), 'utf8');
+  assert.match(dockerfile, /USER node/);
+  assert.match(dockerfile, /HEALTHCHECK/);
+
+  const unit = fs.readFileSync(path.join(raiz, 'deploy/mip-whatsapp.service'), 'utf8');
+  assert.match(unit, /Restart=always/);
+  assert.match(unit, /EnvironmentFile=/);
+  assert.match(unit, /ExecStart=.*src\/index\.js/);
+});
+
+test('bot de WhatsApp: scripts de sessão e pareamento existem', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'automation/whatsapp/package.json'), 'utf8'));
+  for (const nome of ['start', 'qr', 'pareamento', 'grupos', 'sessao', 'terminar-sessao', 'ronda', 'test']) {
+    assert.ok(pkg.scripts[nome], `script ${nome} em falta`);
+  }
+  assert.equal(pkg.dependencies['@whiskeysockets/baileys'], '^7.2.0');
+  assert.ok(pkg.dependencies.qrcode, 'dependência qrcode em falta');
+});
+
+test('bot de WhatsApp: sessão e credenciais continuam fora do Git', () => {
+  const ignorado = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+  assert.match(ignorado, /automation\/whatsapp\/sessao\//);
+  assert.match(ignorado, /^\.env$/m);
+  const dockerignore = fs.readFileSync(path.join(ROOT, 'automation/whatsapp/.dockerignore'), 'utf8');
+  assert.match(dockerignore, /^sessao$/m);
+  assert.match(dockerignore, /^\.env$/m);
+});

@@ -91,6 +91,18 @@ class EstadoSupabase {
     );
     return Array.isArray(linhas) ? linhas : [];
   }
+
+  /** Guarda (ou reactiva) o grupo detectado, para sobreviver a reinícios. */
+  async registarGrupo({ jid, nome }) {
+    if (!jid) return null;
+    const registo = {
+      jid,
+      nome: nome || null,
+      activo: true,
+      ultima_deteccao_em: new Date().toISOString(),
+    };
+    return this.sb.upsert(TABELAS.grupos, registo, 'jid');
+  }
 }
 
 /** Estado em memória — usado nos testes e quando não há Supabase configurado. */
@@ -129,6 +141,11 @@ class EstadoMemoria {
   }
   async gruposConfigurados() {
     return [];
+  }
+  async registarGrupo(registo) {
+    this.grupos = this.grupos || [];
+    this.grupos.push(registo);
+    return registo;
   }
 }
 

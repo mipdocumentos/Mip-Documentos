@@ -1,0 +1,11 @@
+# Ignora tudo o que é local/gerado — só a imagem precisa dos ficheiros abaixo.
+node_modules
+sessao
+dados
+.env
+.env.*
+!.env.example
+*.log
+tests
+Dockerfile
+.dockerignore

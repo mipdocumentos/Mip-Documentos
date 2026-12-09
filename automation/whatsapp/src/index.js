@@ -5,9 +5,14 @@
  * Ponto de entrada do bot de WhatsApp do MIP DOCUMENTOS.
  *
  *   node automation/whatsapp/src/index.js            # bot + painel + agendador
- *   node automation/whatsapp/src/index.js --qr       # mostra o QR no terminal
- *   node automation/whatsapp/src/index.js --ronda    # uma ronda (cron/CI) e sai
- *   node automation/whatsapp/src/index.js --verificar # testa config e Supabase
+ *   node automation/whatsapp/src/index.js --qr                  # QR no terminal
+ *   node automation/whatsapp/src/index.js --qr --mostrar-qr     # QR também em imagem
+ *   node automation/whatsapp/src/index.js --pareamento --numero 2588...  # código de 8 dígitos
+ *   node automation/whatsapp/src/index.js --grupos              # lista grupos
+ *   node automation/whatsapp/src/index.js --sessao              # estado da sessão
+ *   node automation/whatsapp/src/index.js --terminar-sessao     # apaga a sessão
+ *   node automation/whatsapp/src/index.js --ronda               # uma ronda (cron) e sai
+ *   node automation/whatsapp/src/index.js --verificar           # testa config e Supabase
  */
 
 const { carregarConfig } = require('./config');
@@ -24,6 +29,10 @@ async function principal(argv = process.argv.slice(2)) {
   const modoQr = argv.includes('--qr');
   const modoRonda = argv.includes('--ronda');
   const modoVerificar = argv.includes('--verificar');
+  const modoGrupos = argv.includes('--grupos');
+  const modoPareamento = argv.includes('--pareamento');
+  const modoSessao = argv.includes('--sessao');
+  const modoTerminar = argv.includes('--terminar-sessao');
 
   if (modoVerificar) {
     logger.info('Verificação de configuração:');
@@ -37,6 +46,66 @@ async function principal(argv = process.argv.slice(2)) {
     if (argv.includes('--preview')) {
       process.stdout.write(`\n${alertaVencimentos(r)}\n`);
     }
+    await bot.parar();
+    return 0;
+  }
+
+  // ---------- Gestão da sessão do WhatsApp (Baileys) ----------
+  if (modoSessao) {
+    const { estadoSessao, numeroDaSessao } = require('./sessao');
+    const estado = estadoSessao(config.sessao);
+    const numero = numeroDaSessao(config.sessao);
+    logger.info('Sessão do WhatsApp:');
+    logger.info(`  pasta:        ${config.sessao}`);
+    logger.info(`  credenciais:  ${estado.credenciais ? 'presentes' : 'ausentes'}`);
+    logger.info(`  número:       ${numero ? `+${numero}` : '—'}`);
+    logger.info(`  ficheiros:    ${estado.ficheiros} (${Math.round(estado.bytes / 1024)} KB)`);
+    logger.info(`  actualizada:  ${estado.actualizada || '—'}`);
+    return 0;
+  }
+
+  if (modoTerminar) {
+    const { eliminarSessao } = require('./sessao');
+    const apagados = eliminarSessao(config.sessao);
+    logger.info(`Sessão apagada (${apagados} ficheiro(s)). A próxima execução volta a pedir QR/pareamento.`);
+    return 0;
+  }
+
+  if (modoPareamento) {
+    const bot = await criarBot(config, { logger });
+    const numero = valorDe(argv, '--numero') || config.pareamento.numero;
+    if (!numero) {
+      logger.error('Indique o número: --pareamento --numero 258841234567 (com indicativo).');
+      await bot.parar();
+      return 1;
+    }
+    logger.info(`A pedir código de emparelhamento para +${numero}…`);
+    const resultado = await bot.pedirCodigoPareamento(numero);
+    logger.info(`Código de emparelhamento: ${resultado.codigo}`);
+    logger.info('No telemóvel: WhatsApp → Dispositivos ligados → Ligar com número de telefone → introduza o código.');
+    // Mantém a ligação aberta até a sessão ser confirmada.
+    const limite = 5 * 60000;
+    const inicio = Date.now();
+    await esperarAte(() => bot.pronto(), limite, 1000);
+    if (bot.pronto()) logger.info('✅ Sessão ligada com sucesso.');
+    else logger.warn('A sessão não foi confirmada a tempo. Repita o comando.');
+    await bot.parar();
+    return bot.pronto() ? 0 : 1;
+  }
+
+  if (modoGrupos) {
+    const bot = await criarBot(config, { logger });
+    if (!bot.pronto()) {
+      logger.error('WhatsApp não está ligado. Execute `npm start` (ou --qr/--pareamento) primeiro.');
+      await bot.parar();
+      return 1;
+    }
+    const grupos = await bot.listarGrupos();
+    logger.info(`${grupos.length} grupo(s):`);
+    for (const g of grupos) {
+      logger.info(`  ${g.nome} — ${g.jid} (${g.participantes} membros)`);
+    }
+    logger.info('Para usar um deles: WHATSAPP_GRUPO_JID=<jid> ou no painel → «Usar este».');
     await bot.parar();
     return 0;
   }
@@ -112,6 +181,27 @@ async function executarDemo(argv = []) {
   if (argv.includes('--enviar')) await bot.enviarResumoAgora();
   logger.info(`Painel de demonstração em http://0.0.0.0:${config.servidor.porta}`);
   return null;
+}
+
+/** Lê `--flag valor` da linha de comandos. */
+function valorDe(argv, flag) {
+  const i = argv.indexOf(flag);
+  if (i === -1) return '';
+  const v = argv[i + 1];
+  return v && !v.startsWith('--') ? v : '';
+}
+
+/** Espera até a condição ser verdadeira (ou o limite). */
+function esperarAte(condicao, limiteMs = 15000, passoMs = 500) {
+  return new Promise((resolve) => {
+    const inicio = Date.now();
+    const t = setInterval(() => {
+      if (condicao() || Date.now() - inicio > limiteMs) {
+        clearInterval(t);
+        resolve(condicao());
+      }
+    }, passoMs);
+  });
 }
 
 if (require.main === module) {

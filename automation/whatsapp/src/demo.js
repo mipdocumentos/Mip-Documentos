@@ -79,6 +79,15 @@ function criarCanalDemo(logger = console) {
       ];
     },
     async desligar() {},
+    estadoSessao() {
+      return { existe: true, credenciais: true, numero: '258841234567', ficheiros: 12, bytes: 2048, actualizada: new Date().toISOString(), pronto: true };
+    },
+    async pedirCodigoPareamento(numero) {
+      return { numero: String(numero).replace(/[^\d]/g, ''), codigo: 'ABCD-1234' };
+    },
+    async terminarSessao() {
+      return 0;
+    },
   };
 }
 

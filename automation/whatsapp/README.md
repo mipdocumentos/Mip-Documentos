@@ -82,22 +82,50 @@ supabase/migrations/20261209000100_whatsapp_bot.sql
 | `WHATSAPP_PAINEL_TOKEN` | recomendado | Protege as rotas `/api/*` do painel |
 | `WHATSAPP_LINK_PAINEL` | não | Link do painel incluído nas mensagens |
 
-### 2. Ligar o WhatsApp (primeira vez)
+### 2. Ligar o WhatsApp (primeira vez) — Baileys
+
+Há **dois caminhos**; ambos criam a mesma sessão em `automation/whatsapp/sessao/`
+(ignorada pelo Git), reutilizada em todos os arranques seguintes.
+
+**A) QR code**
 
 ```bash
 npm run qr        # mostra o QR no terminal
 # ou
-npm start         # e abra o painel em http://localhost:3001
+npm start         # e abra o painel em http://localhost:3001 → «📱 Mostrar QR code»
 ```
 
-No telemóvel: **WhatsApp → Dispositivos ligados → Ligar dispositivo** e leia o
-QR. A sessão fica em `automation/whatsapp/sessao/` (ignorada pelo Git) e é
-reutilizada nos arranques seguintes.
+No telemóvel: **WhatsApp → Dispositivos ligados → Ligar dispositivo** e leia o QR.
+
+**B) Código de emparelhamento (8 dígitos) — melhor em servidor sem ecrã**
+
+```bash
+npm run pareamento -- --numero 258841234567
+# imprime por exemplo: Código de emparelhamento: ABCD-1234
+```
+
+No telemóvel: **WhatsApp → Dispositivos ligados → Ligar com número de telefone**
+e introduza o código. Também está disponível no painel (campo «Emparelhar por número»).
+
+Gestão da sessão:
+
+```bash
+npm run sessao             # onde está a sessão, número, quando foi actualizada
+npm run terminar-sessao    # apaga a sessão (equivalente a desligar o dispositivo)
+```
 
 Depois de ligado, descubra o grupo:
 
+```bash
+npm run grupos             # lista grupos: nome, JID e nº de membros
+```
+
+- copie o JID para `WHATSAPP_GRUPO_JID`; ou
 - no painel: **👥 Listar grupos → Usar este**; ou
-- no próprio grupo, envie `!mip grupo` (o bot responde com o JID).
+- no próprio grupo, envie `!mip grupo`.
+
+> Só um processo pode usar a mesma sessão. Não corra `npm start` e
+> `npm run qr` ao mesmo tempo sobre a mesma pasta `sessao/`.
 
 ### 3. Primeiro teste
 
@@ -117,7 +145,29 @@ npm start            # bot + agendador + painel (deixar a correr)
 
 O processo verifica os documentos a cada `WHATSAPP_INTERVALO_MIN` (5 min por
 omissão), processa a fila de relatórios e envia o resumo diário uma vez por dia
-a partir da hora configurada.
+a partir da hora configurada. Se a ligação cair, o bot tenta reconectar com
+espera progressiva (até 8 tentativas) e retoma os avisos automaticamente.
+
+### Manter a correr 24/7
+
+**Docker (recomendado).** Os volumes guardam a sessão entre reinícios:
+
+```bash
+cd automation/whatsapp
+cp .env.example .env        # preencher
+docker compose up -d --build
+docker compose logs -f
+
+# primeira ligação dentro do contentor:
+docker compose exec bot node src/index.js --pareamento --numero 258841234567
+```
+
+**systemd (VPS).** Ficheiro pronto em `deploy/mip-whatsapp.service`; as
+instruções estão no topo do próprio ficheiro (utilizador `mipbot`, `.env`,
+`systemctl enable --now mip-whatsapp`, `journalctl -u mip-whatsapp -f`).
+
+Em ambos os casos o painel fica em `:3001` e `/health` devolve o estado da
+sessão — use-o no monitor de uptime.
 
 ### Comandos no grupo
 
@@ -141,8 +191,19 @@ a partir da hora configurada.
 - «Enviar resumo agora» e «Correr ronda»;
 - tabela de pendentes e resumo por empresa.
 
-Rotas: `GET /health`, `GET /api/estado`, `POST /api/enviar`, `POST /api/ronda`,
-`GET /api/grupos`, `POST /api/grupo`, `GET /api/qr`.
+Rotas:
+
+| Rota | Efeito |
+|---|---|
+| `GET /health` | estado do processo, da ligação e da sessão (sem segredos) |
+| `GET /api/estado` | contadores 🔴/🟠/🟡/🟢, pendentes e resumo por empresa |
+| `POST /api/enviar` | envia já o resumo ao grupo |
+| `POST /api/ronda` | corre uma ronda completa |
+| `GET /api/grupos` | grupos do número (Baileys) |
+| `POST /api/grupo` | define o grupo por JID ou link de convite |
+| `GET /api/qr` | QR em imagem (dataURL) + estado da sessão |
+| `POST /api/pareamento` | gera código de 8 dígitos (`{"numero":"25884..."}`) |
+| `POST /api/sessao/terminar` | termina a sessão e apaga as credenciais |
 Com `WHATSAPP_PAINEL_TOKEN` definido, `/api/*` exige `Authorization: Bearer <token>`.
 
 ## Alternativa sem servidor permanente (cron)
@@ -200,7 +261,7 @@ para o grupo interno use `baileys` ou um gateway.
 
 ```bash
 cd automation/whatsapp
-npm test        # 23 testes: risco, mensagens, agendador, comandos, bot
+npm test        # 32 testes: risco, mensagens, agendador, comandos, bot, sessão/QR
 npm run check   # sintaxe + testes
 ```
 
@@ -227,7 +288,9 @@ automation/whatsapp/
 │   ├── comandos.js      comandos !mip
 │   ├── supabase.js      cliente REST (service_role)
 │   ├── estado.js        persistência (avisos, envios, pedidos)
-│   ├── canal-baileys.js sessão de WhatsApp por QR
+│   ├── canal-baileys.js sessão de WhatsApp (QR, pareamento, reconexão)
+│   ├── sessao.js        inspecção/limpeza da sessão em disco
+│   ├── qr.js            QR code em imagem para o painel
 │   ├── canal-webhook.js gateway HTTP (Cloud API)
 │   ├── servidor.js      painel/API do bot
 │   ├── demo.js          dados de exemplo (--demo)
@@ -236,6 +299,10 @@ automation/whatsapp/
 │   └── logger.js
 ├── publico/index.html   painel de operação
 ├── scripts/preview.js   pré-visualização das mensagens
-├── tests/bot.test.js
+├── deploy/
+│   └── mip-whatsapp.service   serviço systemd
+├── Dockerfile           imagem de produção
+├── docker-compose.yml   execução 24/7 com volumes
+├── tests/bot.test.js    32 testes
 └── .env.example
 ```

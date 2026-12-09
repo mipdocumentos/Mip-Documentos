@@ -381,3 +381,122 @@ test('chaveAviso diferencia documento, vencimento e estado', () => {
   assert.notEqual(risco.chaveAviso(a), risco.chaveAviso(b));
   assert.equal(risco.chaveAviso(a), '1:2026-12-20:orange');
 });
+
+// ---------- Sessão do WhatsApp (Baileys) ----------
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const sessao = require('../src/sessao');
+const qr = require('../src/qr');
+const { CanalBaileys } = require('../src/canal-baileys');
+
+function pastaTemporaria() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'mip-sessao-'));
+}
+
+test('sessao: sem ficheiros não há credenciais', () => {
+  const dir = pastaTemporaria();
+  assert.equal(sessao.temCredenciais(dir), false);
+  assert.equal(sessao.numeroDaSessao(dir), null);
+  const estado = sessao.estadoSessao(dir);
+  assert.equal(estado.existe, true);
+  assert.equal(estado.credenciais, false);
+  assert.equal(estado.ficheiros, 0);
+});
+
+test('sessao: lê o número e o resumo de credenciais guardadas', () => {
+  const dir = pastaTemporaria();
+  fs.writeFileSync(
+    path.join(dir, 'creds.json'),
+    JSON.stringify({ me: { id: '258841234567:12@s.whatsapp.net' }, noiseKey: 'x' })
+  );
+  fs.writeFileSync(path.join(dir, 'pre-key-1.json'), '{}');
+  assert.equal(sessao.temCredenciais(dir), true);
+  assert.equal(sessao.numeroDaSessao(dir), '258841234567');
+  const estado = sessao.estadoSessao(dir);
+  assert.equal(estado.ficheiros, 2);
+  assert.ok(estado.bytes > 0);
+});
+
+test('sessao: credenciais corrompidas não são aceites', () => {
+  const dir = pastaTemporaria();
+  fs.writeFileSync(path.join(dir, 'creds.json'), '{ isto não é json');
+  assert.equal(sessao.temCredenciais(dir), false);
+  assert.equal(sessao.numeroDaSessao(dir), null);
+});
+
+test('sessao: eliminar apaga tudo e permite novo emparelhamento', () => {
+  const dir = pastaTemporaria();
+  fs.writeFileSync(path.join(dir, 'creds.json'), JSON.stringify({ me: { id: '1:1@s.whatsapp.net' } }));
+  fs.mkdirSync(path.join(dir, 'sub'));
+  const apagados = sessao.eliminarSessao(dir);
+  assert.ok(apagados >= 2);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.equal(sessao.temCredenciais(dir), false);
+});
+
+test('sessao: número para emparelhamento é normalizado e validado', () => {
+  assert.equal(sessao.numeroParaPareamento('+258 84 123 4567'), '258841234567');
+  assert.throws(() => sessao.numeroParaPareamento('123'), /Número inválido/);
+  assert.throws(() => sessao.numeroParaPareamento(''), /Número inválido/);
+});
+
+test('qr: converte o texto da Baileys em imagem para o painel', async () => {
+  const resultado = await qr.paraImagem('2@abc,def,ghi==,jkl==');
+  assert.equal(typeof resultado.texto, 'string');
+  if (qr.disponivel()) {
+    assert.match(resultado.dataUrl, /^data:image\/png;base64,/);
+    assert.equal(resultado.suportado, true);
+  } else {
+    assert.equal(resultado.dataUrl, null);
+  }
+  const vazio = await qr.paraImagem('');
+  assert.equal(vazio.dataUrl, null);
+  const jaImagem = await qr.paraImagem('data:image/png;base64,AAA');
+  assert.equal(jaImagem.dataUrl, 'data:image/png;base64,AAA');
+});
+
+test('canal Baileys: estado da sessão e recusa de pareamento duplicado', async () => {
+  const dir = pastaTemporaria();
+  const canal = new CanalBaileys({
+    config: { sessao: dir, grupo: { jid: '' } },
+    logger: { info() {}, warn() {}, error() {}, debug() {} },
+  });
+  const estado = canal.estadoSessao();
+  assert.equal(estado.pronto, false);
+  assert.equal(estado.credenciais, false);
+
+  // Sem sessão, sem socket e sem Baileys carregado, o pareamento falha de forma explícita.
+  fs.writeFileSync(path.join(dir, 'creds.json'), JSON.stringify({ me: { id: '1:1@s.whatsapp.net' } }));
+  await assert.rejects(() => canal.pedirCodigoPareamento('258841234567'), /Já existe uma sessão guardada/);
+  await assert.rejects(() => canal.pedirCodigoPareamento('abc'), /Número inválido/);
+});
+
+test('canal Baileys: enviar sem ligação devolve erro claro (não silencioso)', async () => {
+  const dir = pastaTemporaria();
+  const canal = new CanalBaileys({
+    config: { sessao: dir, grupo: { jid: '1203@g.us' } },
+    logger: { info() {}, warn() {}, error() {}, debug() {} },
+  });
+  await assert.rejects(() => canal.enviar('1203@g.us', 'teste'), /ainda não ligado/);
+});
+
+test('bot: expõe emparelhamento e terminação de sessão do canal', async () => {
+  const canal = {
+    pronto: false,
+    ultimoQr: null,
+    jid: () => '1203@g.us',
+    estadoSessao: () => ({ credenciais: false, numero: null }),
+    async pedirCodigoPareamento(numero) {
+      return { numero, codigo: '1234-5678' };
+    },
+    async terminarSessao() {
+      return 7;
+    },
+  };
+  const bot = new Bot({ config: configBase(), sb: sbFalso(), canal, flags: new FlagsMemoria(), logger: { info() {}, warn() {}, error() {} } });
+  assert.equal(bot.estadoSessao().credenciais, false);
+  const r = await bot.pedirCodigoPareamento('258841234567');
+  assert.equal(r.codigo, '1234-5678');
+  assert.equal(await bot.terminarSessao(), 7);
+});
