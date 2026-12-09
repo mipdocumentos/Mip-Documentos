@@ -1,0 +1,14 @@
+name = "mip-documentos-r2"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+# Binding do bucket R2 (criar o bucket no dashboard e depois:
+#   npx wrangler r2 bucket create mip-documentos
+# e descomentar / ajustar o nome abaixo)
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "mip-documentos"
+
+# Variáveis públicas (opcional)
+[vars]
+# CORS_ORIGIN = "https://seu-site.vercel.app"
