@@ -1,5 +1,5 @@
 // Testes unitários da lógica pura da app (sem browser, sem dependências).
-// Extrai as funções do <script> inline de index.html e avalia-as num VM
+// Extrai as funções de js/app.js e avalia-as num VM
 // com a data "hoje" fixada, para resultados determinísticos.
 //
 // Correr: npm test   (requer Node >= 18)
@@ -17,10 +17,8 @@ function readHtml(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 
-function inlineScript(html) {
-  const m = html.match(/<script>\n([\s\S]*?)\n<\/script>/);
-  assert.ok(m, 'script inline não encontrado');
-  return m[1];
+function appScript() {
+  return fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
 }
 
 // Extrai `function NAME(...) { ... }` com contagem de chavetas.
@@ -55,7 +53,7 @@ function extractConst(src, name) {
 
 // Carrega as funções puras num contexto VM com "hoje" fixo em 2026-12-08.
 function loadPure() {
-  const src = inlineScript(readHtml('index.html'));
+  const src = appScript();
   const ctx = { console };
   vm.createContext(ctx);
   for (const name of ['MESES', 'CAT', 'fmt', 'dmy']) {
@@ -174,7 +172,7 @@ test('CAT: classifica por tipo de documento', () => {
 test('a aplicação canónica tem esc() e JavaScript sintacticamente válido', () => {
   for (const rel of HTML_FILES) {
     const html = readHtml(rel);
-    const js = inlineScript(html);
+    const js = appScript();
     assert.ok(js.includes('function esc('), `${rel}: esc() em falta`);
     assert.doesNotThrow(() => new vm.Script(js), `${rel}: JS inválido`);
   }
@@ -193,14 +191,14 @@ test('todos os ids referenciados no JS existem no HTML', () => {
   for (const rel of HTML_FILES) {
     const html = readHtml(rel);
     const defined = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
-    const used = new Set([...inlineScript(html).matchAll(/getElementById\('([^']+)'\)/g)].map((m) => m[1]));
+    const used = new Set([...appScript().matchAll(/getElementById\('([^']+)'\)/g)].map((m) => m[1]));
     const missing = [...used].filter((id) => !defined.has(id));
     assert.deepEqual(missing, [], `${rel}: ids em falta: ${missing.join(', ')}`);
   }
 });
 
 test('login Supabase exige Auth e perfil associado por auth_id', () => {
-  const html = readHtml('index.html');
+  const html = appScript();
   assert.match(html, /SB\.auth\.signInWithPassword\(\{email:emailV,password:p\}\)/);
   assert.match(html, /\.eq\('auth_id',data\.user\.id\)\.maybeSingle\(\)/);
   assert.match(html, /falta associar este utilizador a um perfil/);
@@ -229,4 +227,22 @@ test('config.js é JS válido com URL Supabase bem formada', () => {
     }
     assert.ok(typeof ctx.SUPABASE_ANON_KEY === 'string' && ctx.SUPABASE_ANON_KEY.length > 0, `${rel}: chave em falta`);
   }
+});
+
+
+test('HTML carrega CSS e JS separados sem código inline', () => {
+  const html = readHtml('index.html');
+  assert.match(html, /href="css\/styles\.css"/);
+  assert.match(html, /src="js\/app\.js"/);
+  assert.match(html, /src="storage-r2\.js"/);
+  assert.doesNotMatch(html, /<style[\s>]|<script\s*>|\sstyle="|\son(?:click|change|input|keydown)="/i);
+  for (const match of html.matchAll(/data-bind-(click|change|input|keydown)="(\d+)"/g)) {
+    assert.ok(appScript().includes(`[data-bind-${match[1]}="${match[2]}"]`));
+  }
+});
+
+test('dados são carregados após login ou restauração da sessão', () => {
+  const js = appScript();
+  assert.match(js, /whoAmI\(\);await loadFromDB\(\)/);
+  assert.doesNotMatch(js, /gestor123|rh123|conta123/);
 });

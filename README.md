@@ -1,6 +1,6 @@
 # MIP Documentos
 
-Aplicação web para gestão de documentos, taxas, anexos, vencimentos e actividade. **A única aplicação publicada está na raiz do repositório** (`index.html`, `config.js` e `vercel.json`); a raiz é também o Root Directory a usar na Vercel. As antigas pastas de versões locais/demo foram removidas para evitar publicar por engano uma variante diferente.
+Aplicação web para gestão de documentos, taxas, anexos, vencimentos e actividade. **A única aplicação publicada está na raiz do repositório** (`index.html`, `css/styles.css`, `js/app.js`, `config.js` e `vercel.json`); a raiz é também o Root Directory a usar na Vercel. As antigas pastas de versões locais/demo foram removidas para evitar publicar por engano uma variante diferente.
 
 ## Deploy na Vercel
 
@@ -46,11 +46,14 @@ from public.app_users
 where lower(email) = lower('pessoa@exemplo.com');
 ```
 
-Papéis aceites: `gestor` (inclui operações de gestão) e `operador`. Não inclua coluna `pass` em produção: o login usa Supabase Auth, e o schema de produção remove intencionalmente a antiga coluna de password em texto simples. `supabase/schema-demo.sql` é apenas para a variante demo; não misture esse schema com o de produção. Mantenha o cadastro público desactivado no Supabase se só administradores devem criar contas. O ecrã continua a reportar erros de Auth, RLS e perfil de forma distinta.
+Papéis aceites: `gestor` (inclui operações de gestão) e `operador`. A aplicação requer Supabase Auth; já não utiliza as contas e os dados de exemplo locais. Não inclua coluna `pass` em produção: o login usa Supabase Auth, e o schema de produção remove intencionalmente a antiga coluna de password em texto simples. `supabase/schema-demo.sql` é apenas para a variante demo; não misture esse schema com o de produção. Mantenha o cadastro público desactivado no Supabase se só administradores devem criar contas. O ecrã continua a reportar erros de Auth, RLS e perfil de forma distinta.
 
 ## Estrutura
 
-- `index.html` — aplicação web canónica, servida pela Vercel.
+- `index.html` — estrutura e marcação da aplicação.
+- `css/styles.css` — estilos da aplicação.
+- `js/app.js` — lógica, renderização dinâmica e eventos.
+- `storage-r2.js` — integração opcional com Cloudflare R2.
 - `config.js` — configuração pública do cliente Supabase.
 - `vercel.json` — configuração de headers e rotas do deploy.
 - `supabase/schema-producao.sql` — schema recomendado para produção.
