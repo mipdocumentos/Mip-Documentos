@@ -19,3 +19,5 @@ jobs:
       - run: npm test
       - name: Validate standalone JavaScript configuration
         run: node --check config.js
+      - name: Bot de WhatsApp — sintaxe e testes
+        run: npm --prefix automation/whatsapp run check

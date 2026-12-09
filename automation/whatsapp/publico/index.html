@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MIP DOCUMENTOS — Painel do bot WhatsApp</title>
+<style>
+  :root{--bg:#edf2ed;--panel:#fff;--line:#dde6dd;--txt:#12261e;--mut:#67796d;--navy:#0a4a37;--blue:#0e6f52;--teal:#0d9488;--red:#dc2626;--orange:#ea580c;--yellow:#ca8a04;--green:#16a34a}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',Arial,sans-serif}
+  body{background:var(--bg);color:var(--txt);min-height:100vh;padding:22px}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  h1{font-size:18px;color:var(--navy)}
+  h1 span{color:var(--blue)}
+  .pill{font-size:12px;padding:5px 10px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--mut)}
+  .pill.on{background:#d1fae5;color:var(--navy);border-color:#a7f3d0}
+  .pill.off{background:#fee2e2;color:#7f1d1d;border-color:#fecaca}
+  .wrap{max-width:1080px;margin:0 auto}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;padding:14px}
+  .card .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut)}
+  .card .num{font-size:26px;font-weight:700;margin-top:4px}
+  .card.red{border-left-color:var(--red)}.card.red .num{color:var(--red)}
+  .card.orange{border-left-color:var(--orange)}.card.orange .num{color:var(--orange)}
+  .card.yellow{border-left-color:var(--yellow)}.card.yellow .num{color:var(--yellow)}
+  .card.green{border-left-color:var(--green)}.card.green .num{color:var(--green)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .panel h2{font-size:14px;color:var(--navy);margin-bottom:10px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  input,select{padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:#fff;max-width:100%}
+  input{flex:1;min-width:200px}
+  button{border:none;border-radius:8px;padding:9px 15px;font-size:13px;font-weight:600;cursor:pointer;background:var(--blue);color:#fff}
+  button.sec{background:#f5f8f5;color:var(--txt);border:1px solid var(--line)}
+  button:hover{filter:brightness(.95)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--navy);padding:8px;border-bottom:2px solid var(--line);background:#eef2f7}
+  td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+  .tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+  .tag.red{background:#fdecec;color:#991b1b}.tag.orange{background:#fdf1e7;color:#9a3412}
+  .tag.yellow{background:#fdf6e0;color:#854d0e}.tag.green{background:#e9f9ef;color:#166534}
+  .mini{font-size:12px;color:var(--mut)}
+  #qr img{width:240px;height:240px;image-rendering:pixelated;border:8px solid #fff;border-radius:8px;background:#fff}
+  pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;font-size:12px;overflow:auto;max-height:280px;white-space:pre-wrap}
+  .empty{padding:14px;color:var(--mut);font-size:13px}
+  .codigo{font-size:30px;font-weight:700;letter-spacing:8px;color:var(--navy);background:#e6f7f3;border:1px dashed #0d9488;border-radius:10px;padding:12px 18px;display:inline-block;margin-bottom:8px}
+  code{background:#eef2f7;padding:1px 5px;border-radius:4px;font-size:12px}
+  .erro{background:#fee2e2;color:#7f1d1d;padding:10px 12px;border-radius:8px;font-size:13px;margin-bottom:12px;display:none}
+  ul.lista{list-style:none;font-size:13px}
+  ul.lista li{padding:7px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📋 MIP <span>DOCUMENTOS</span> — Bot de WhatsApp</h1>
+    <span class="pill" id="pillCanal">canal —</span>
+    <span class="pill" id="pillLigacao">ligação —</span>
+    <span class="pill" id="pillGrupo">grupo —</span>
+  </header>
+
+  <div class="erro" id="erro"></div>
+
+  <div class="cards">
+    <div class="card red"><span class="lbl">🔴 Expirados / em atraso</span><div class="num" id="cRed">0</div></div>
+    <div class="card orange"><span class="lbl">🟠 Críticos (≤15 dias)</span><div class="num" id="cOrange">0</div></div>
+    <div class="card yellow"><span class="lbl">🟡 Atenção (≤30 dias)</span><div class="num" id="cYellow">0</div></div>
+    <div class="card green"><span class="lbl">🟢 Dentro do prazo</span><div class="num" id="cGreen">0</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Controlo</h2>
+    <div class="row">
+      <input id="token" type="password" placeholder="Token do painel (WHATSAPP_PAINEL_TOKEN)" autocomplete="off">
+      <button id="btnAtualizar" class="sec">↻ Actualizar</button>
+      <button id="btnEnviar">📤 Enviar resumo agora</button>
+      <button id="btnRonda" class="sec">🔁 Correr ronda</button>
+    </div>
+    <p class="mini" style="margin-top:8px">Último envio: <b id="ultimoEnvio">—</b> · Total monitorizado: <b id="total">0</b> · Valor a pagar em 30 dias: <b id="valor">—</b></p>
+  </div>
+
+  <div class="panel">
+    <h2>Ligação do WhatsApp</h2>
+    <p class="mini" id="sessaoInfo" style="margin-bottom:10px">—</p>
+    <div class="row">
+      <button id="btnQr" class="sec">📱 Mostrar QR code</button>
+      <button id="btnGrupos" class="sec">👥 Listar grupos</button>
+      <button id="btnTerminar" class="sec">🚪 Terminar sessão</button>
+    </div>
+    <div id="qr" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:14px">
+      <input id="numeroPareamento" placeholder="Emparelhar por número (ex.: 258841234567)" inputmode="numeric" autocomplete="off">
+      <button id="btnPareamento" class="sec">🔢 Obter código</button>
+    </div>
+    <div id="pareamento" style="margin-top:10px"></div>
+    <div id="grupos" style="margin-top:12px"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Documentos pendentes</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Empresa</th><th>Documento</th><th>Vencimento</th><th>Estado</th></tr></thead>
+        <tbody id="pendentes"><tr><td colspan="4" class="empty">Sem dados.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Por empresa</h2>
+    <ul class="lista" id="empresas"><li class="empty">Sem dados.</li></ul>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var TAG={red:'🔴 Expirado',orange:'🟠 Crítico',yellow:'🟡 Atenção',green:'🟢 OK'};
+  var memoria={token:''};
+
+  function mostrarErro(msg){var e=$('erro');if(!msg){e.style.display='none';return;}e.textContent=msg;e.style.display='block';}
+  function cabecalho(){var t=$('token').value.trim()||memoria.token;return t?{'Authorization':'Bearer '+t}:{};}
+  function pedir(caminho,opcoes){
+    opcoes=opcoes||{};
+    return fetch(caminho,{method:opcoes.method||'GET',headers:Object.assign({'Content-Type':'application/json'},cabecalho()),body:opcoes.body})
+      .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.erro||('HTTP '+r.status));return j;});});
+  }
+  function dmy(iso){if(!iso)return '—';var p=String(iso).slice(0,10).split('-');if(p.length!==3)return iso;return Number(p[2])+'/'+p[1]+'/'+p[0];}
+  function dinheiro(n){return (Number(n)||0).toLocaleString('pt-PT',{minimumFractionDigits:2})+' MZN';}
+
+  function pill(id,texto,estado){var el=$(id);el.textContent=texto;el.className='pill'+(estado?' '+estado:'');}
+
+  function aplicar(dados){
+    var c=dados.contagem||{};
+    $('cRed').textContent=c.red||0;$('cOrange').textContent=c.orange||0;
+    $('cYellow').textContent=c.yellow||0;$('cGreen').textContent=c.green||0;
+    $('total').textContent=dados.total||0;
+    $('valor').textContent=dinheiro(dados.valorProximos30);
+    $('ultimoEnvio').textContent=dados.ultimoEnvio?new Date(dados.ultimoEnvio).toLocaleString('pt-PT'):'—';
+    pill('pillCanal','canal: '+(dados.canal||'—'),'');
+    pill('pillLigacao',dados.pronto?'● ligado':'● desligado',dados.pronto?'on':'off');
+    pill('pillGrupo',dados.grupo?('grupo: '+dados.grupo):'grupo: por definir',dados.grupo?'on':'');
+    if(dados.sessao)aplicarSessao(dados.sessao);
+
+    var p=dados.pendentes||[];
+    $('pendentes').innerHTML=p.length?p.map(function(d){
+      return '<tr><td><b>'+esc(d.empresa)+'</b></td><td>'+esc(d.tipo)+(d.num?'<div class="mini">'+esc(d.num)+'</div>':'')+
+        '</td><td>'+dmy(d.vencimento)+'</td><td><span class="tag '+d.estado.chave+'">'+TAG[d.estado.chave]+'</span><div class="mini">'+
+        (d.estado.dias<0?Math.abs(d.estado.dias)+' dias em atraso':d.estado.dias+' dias')+'</div></td></tr>';
+    }).join(''):'<tr><td colspan="4" class="empty">Nenhum documento pendente. ✅</td></tr>';
+
+    var e=dados.empresas||[];
+    $('empresas').innerHTML=e.length?e.map(function(x){
+      return '<li><b>'+esc(x.empresa)+'</b><span class="mini">🔴 '+x.red+' · 🟠 '+x.orange+' · 🟡 '+x.yellow+' · 🟢 '+x.green+'</span></li>';
+    }).join(''):'<li class="empty">Sem dados.</li>';
+  }
+
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+  function carregar(){
+    mostrarErro('');
+    memoria.token=$('token').value.trim();
+    pedir('/api/estado').then(aplicar).catch(function(e){mostrarErro(e.message);});
+  }
+
+  $('btnAtualizar').addEventListener('click',carregar);
+  $('token').addEventListener('change',function(){memoria.token=this.value.trim();carregar();});
+  $('btnEnviar').addEventListener('click',function(){
+    mostrarErro('');
+    pedir('/api/enviar',{method:'POST',body:'{}'}).then(function(j){
+      if(!j.ok)mostrarErro('Não foi possível enviar. Verifique a ligação e o grupo configurado.');
+      carregar();
+    }).catch(function(e){mostrarErro(e.message);});
+  });
+  $('btnRonda').addEventListener('click',function(){
+    mostrarErro('');
+    pedir('/api/ronda',{method:'POST',body:'{}'}).then(carregar).catch(function(e){mostrarErro(e.message);});
+  });
+  function mostrarQr(j){
+    if(j.pronto){$('qr').innerHTML='<p class="mini">✅ Sessão já ligada. Não é necessário QR code.</p>';return;}
+    if(j.qr){
+      $('qr').innerHTML='<img alt="QR code para ligar o WhatsApp" src="'+j.qr+'"><p class="mini">WhatsApp → Dispositivos ligados → Ligar dispositivo.</p>';
+      return;
+    }
+    if(j.qrTexto&&!j.imagemSuportada){
+      $('qr').innerHTML='<p class="mini">QR gerado, mas o pacote <code>qrcode</code> não está instalado.<br>Use <code>npm run qr</code> no terminal ou o emparelhamento por número abaixo.</p>';
+      return;
+    }
+    $('qr').innerHTML='<p class="mini">Sem QR pendente — '+(j.pronto?'sessão já ligada.':'a ligação ainda está a iniciar; tente novamente em alguns segundos.')+'</p>';
+  }
+
+  function aplicarSessao(s){
+    if(!s)return;
+    var partes=[];
+    partes.push(s.credenciais?'🔐 sessão guardada':'⚠️ sem sessão guardada');
+    if(s.numero)partes.push('+'+s.numero);
+    if(typeof s.ficheiros==='number')partes.push(s.ficheiros+' ficheiro(s)');
+    if(s.actualizada)partes.push('actualizada '+new Date(s.actualizada).toLocaleString('pt-PT'));
+    if(s.ultimoErro)partes.push('último erro: '+s.ultimoErro);
+    $('sessaoInfo').textContent=partes.join(' · ');
+  }
+
+  $('btnQr').addEventListener('click',function(){
+    mostrarErro('');
+    pedir('/api/qr').then(function(j){mostrarQr(j);aplicarSessao(j.sessao);}).catch(function(e){mostrarErro(e.message);});
+  });
+
+  $('btnTerminar').addEventListener('click',function(){
+    if(!confirm('Terminar a sessão do WhatsApp?\n\nO dispositivo deixa de estar ligado e será preciso ler um novo QR (ou emparelhar de novo). O histórico do bot mantém-se.'))return;
+    mostrarErro('');
+    pedir('/api/sessao/terminar',{method:'POST',body:'{}'}).then(function(j){
+      $('qr').innerHTML='';$('pareamento').innerHTML='';$('grupos').innerHTML='';
+      $('sessaoInfo').textContent='Sessão terminada. Reinicie o bot e leia o novo QR code.';
+      carregar();
+    }).catch(function(e){mostrarErro(e.message);});
+  });
+
+  $('btnPareamento').addEventListener('click',function(){
+    var numero=$('numeroPareamento').value.replace(/[^0-9]/g,'');
+    if(numero.length<8){mostrarErro('Indique o número com indicativo (ex.: 258841234567).');return;}
+    mostrarErro('');
+    $('pareamento').innerHTML='<p class="mini">A pedir código…</p>';
+    pedir('/api/pareamento',{method:'POST',body:JSON.stringify({numero:numero})}).then(function(j){
+      $('pareamento').innerHTML='<div class="codigo">'+esc(j.codigo)+'</div>'+
+        '<p class="mini">No telemóvel: WhatsApp → Dispositivos ligados → <b>Ligar com número de telefone</b> → introduza este código.</p>';
+      setTimeout(function(){pedir('/api/qr').then(function(q){aplicarSessao(q.sessao);if(q.pronto)$('pareamento').innerHTML='<p class="mini">✅ Sessão ligada.</p>';}).catch(function(){});},15000);
+    }).catch(function(e){$('pareamento').innerHTML='';mostrarErro(e.message);});
+  });
+  $('btnGrupos').addEventListener('click',function(){
+    mostrarErro('');
+    pedir('/api/grupos').then(function(j){
+      var g=j.grupos||[];
+      $('grupos').innerHTML=g.length?'<ul class="lista">'+g.map(function(x){
+        return '<li><span>'+esc(x.nome)+'<div class="mini">'+esc(x.jid)+' · '+x.participantes+' membros</div></span>'+
+          '<button class="sec" data-jid="'+esc(x.jid)+'">Usar este</button></li>';
+      }).join('')+'</ul>':'<p class="mini">Nenhum grupo encontrado.</p>';
+      Array.prototype.forEach.call($('grupos').querySelectorAll('button[data-jid]'),function(b){
+        b.addEventListener('click',function(){
+          pedir('/api/grupo',{method:'POST',body:JSON.stringify({jid:this.getAttribute('data-jid')})}).then(carregar).catch(function(e){mostrarErro(e.message);});
+        });
+      });
+    }).catch(function(e){mostrarErro(e.message);});
+  });
+
+  carregar();
+  setInterval(carregar,60000);
+})();
+</script>
+</body>
+</html>

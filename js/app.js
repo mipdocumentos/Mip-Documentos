@@ -62,6 +62,25 @@ function save(){const ok=store.set('gd_companies',JSON.stringify(companies))&&st
 function scoped(){return filEmp==='all'?docs:docs.filter(d=>d.emp==filEmp);}
 function allHist(){return docs.flatMap(d=>d.hist.map(x=>({tipo:d.tipo,emp:d.emp,...x})));}
 
+/* ===== WHATSAPP =====
+   O bot (automation/whatsapp) envia ao grupo da empresa os alertas de
+   vencimento e o relatório de cada actualização. Aqui só criamos o pedido;
+   o trigger da base de dados (migration 005) também o faz como rede de segurança. */
+function notificarWhatsApp(tipo,doc,dados){
+ if(!SB||!doc)return;
+ try{
+  const p=SB.from('whatsapp_pedidos').insert({
+   tipo:tipo,
+   documento_id:(typeof doc.id==='number')?doc.id:null,
+   autor:me?me.nome:'Sistema',
+   origem:'painel MIP',
+   referencia:'doc:'+doc.id,
+   dados:dados||{}
+  });
+  if(p&&typeof p.then==='function')p.then(()=>{}).catch(()=>{});
+ }catch(e){console.log('MIP: pedido WhatsApp não enviado.',e);}
+}
+
 function fillSel(){const s=document.getElementById('selEmp');
  s.innerHTML='<option value="all">🏢 Todas as empresas ('+companies.length+')</option>'+companies.map(c=>'<option value="'+c.id+'">'+esc(c.nome)+'</option>').join('');
  if(filEmp!=='all'&&companies.some(c=>String(c.id)===String(filEmp)))s.value=String(filEmp);
@@ -140,6 +159,23 @@ function renderHist(){const ano=hoje().getFullYear();const hh=scoped().flatMap(d
 function renderAudit(){document.getElementById('auditList').innerHTML=audit.slice().reverse().map(x=>{
  const d=new Date(x.w);const stamp=d.getDate()+' '+MESES[d.getMonth()]+' '+d.getFullYear()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
  return '<div class="hist-item"><span><b>'+esc(x.q)+'</b> <span class="mini">('+esc(x.p)+')</span> — '+esc(x.a)+(x.o?' · '+esc(x.o):'')+'</span><span class="mini">'+stamp+'</span></div>';}).join('')||'<div class="empty">Sem actividade registada.</div>';}
+
+function resumoTexto(){const escopo=filEmp==='all'?'Todas as empresas':empNome(filEmp);
+ const list=scoped();const cnt={red:0,orange:0,yellow:0,green:0};
+ list.forEach(d=>cnt[estado(d.val,d.tipo).k]++);
+ const prev=list.filter(d=>{const s=estado(d.val,d.tipo);return s.dias>=0&&s.dias<=30&&d.valor>0;}).reduce((a,d)=>a+Number(d.valor),0);
+ const pend=list.filter(d=>estado(d.val,d.tipo).k!=='green').sort((a,b)=>a.val<b.val?-1:1);
+ const linhas=['🛡️ *MIP DOCUMENTOS — ESTADO DOS DOCUMENTOS*','_'+escopo+' · '+dmy(fmtD(today))+'_\n',
+  '🔴 Expirados / em atraso\n*'+cnt.red+'*','',
+  '🟠 Críticos (≤15 dias)\n*'+cnt.orange+'*','',
+  '🟡 Atenção (≤30 dias)\n*'+cnt.yellow+'*','',
+  '🟢 Dentro do prazo\n*'+cnt.green+'*','',
+  '💰 A pagar nos próximos 30 dias: *'+prev.toLocaleString('pt-PT')+' MZN*'];
+ if(pend.length){linhas.push('','*Documentos pendentes ('+pend.length+'):*');pend.slice(0,15).forEach(d=>{const s=estado(d.val,d.tipo);linhas.push('• '+empNome(d.emp)+' · '+d.tipo+' — '+(s.dias<0?'venceu há '+Math.abs(s.dias)+' dias':'vence em '+s.dias+' dias')+' ('+dmy(d.val)+')');});}
+ return linhas.join('\n');}
+function copiarTexto(t){if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(t);
+ const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}a.remove();return Promise.resolve();}
+function copiarResumo(){copiarTexto(resumoTexto()).then(()=>alert('✅ Resumo copiado. Pode colar no grupo de WhatsApp.'));}
 
 function renderReport(){
  const list=scoped().slice().sort((a,b)=>a.val<b.val?-1:1);
@@ -221,20 +257,22 @@ async function saveAdd(){
  if(/IVA|IRPC/.test(tipo)&&fRegime.value)novo.val=calcVenc(novo,novo.emi||fmtD(today));
  docs.push(novo);
  if(SB){try{const path='doc_'+novo.id+'_'+safeName(att.nome);const up=await SB.storage.from('documentos').upload(path,dataURLtoFile(att.url,att.nome));if(up.error)throw up.error;const{data,error}=await SB.from('documents').insert({empresa_id:novo.emp,tipo:novo.tipo,num:novo.num,ent:novo.ent,emi:novo.emi||null,val:novo.val,per:novo.per,valor:novo.valor,resp:novo.resp,loc:novo.loc,obs:novo.obs,regime:novo.regime,anexo:path}).select();if(error)throw error;if(data&&data[0])novo.id=data[0].id;novo.anexo={nome:att.nome,url:pubUrl(path)};}catch(e){console.log(e);alert('⚠️ Documento guardado apenas neste navegador: falha ao gravar na nuvem ('+(e.message||e)+'). Verifique a ligação e tente novamente.');}}
- save();logAc('Registou documento',empNome(novo.emp)+' — '+novo.tipo);closeM('mAdd');render();alert('✅ Documento registado com anexo.');}
+ save();logAc('Registou documento',empNome(novo.emp)+' — '+novo.tipo);notificarWhatsApp('documento_criado',novo,{tipo_documento:novo.tipo,vencimento:novo.val,valor:novo.valor,entidade:novo.ent,anexo:novo.anexo?novo.anexo.nome:''});closeM('mAdd');render();alert('✅ Documento registado com anexo.');}
 
 async function saveRen(){
  const d=docs.find(x=>x.id==renId);if(!d){alert('Documento não encontrado.');return;}const att=rFile._data;
  const dt=rData.value,vv=rVenc.value,vl=rValor.value;
  if(!dt||!vv||!vl){alert('⚠️ Preencha: data do pagamento, novo vencimento e valor pago.');return;}
  if(!att){alert('⚠️ É OBRIGATÓRIO anexar o comprovativo do pagamento.');return;}
- const wasRed=estado(d.val,d.tipo).k==='red';
+ const anterior=d.val;const wasRed=estado(d.val,d.tipo).k==='red';
  if(wasRed&&!rNota.value.trim()){alert('⚠️ Documento EXPIRADO: justificativa obrigatória.');return;}
  const histEntry={d:dt,v:Number(vl)||0,n:rNota.value||'Renovação/pagamento',anexo:att};
  d.hist.push(histEntry);
  d.val=vv;if(vl)d.valor=Number(vl)||0;d.anexo=att;
  if(SB){try{const path='ren_'+Date.now()+'_'+safeName(att.nome);const up=await SB.storage.from('documentos').upload(path,dataURLtoFile(att.url,att.nome));if(up.error)throw up.error;const ins=await SB.from('renewals').insert({documento_id:d.id,d:dt,v:Number(vl)||0,n:rNota.value||'',anexo:path});if(ins.error)throw ins.error;const upd=await SB.from('documents').update({val:vv,valor:Number(vl)||0,anexo:path}).eq('id',d.id);if(upd.error)throw upd.error;const pub={nome:att.nome,url:pubUrl(path)};d.anexo=pub;histEntry.anexo=pub;}catch(e){console.log(e);alert('⚠️ Renovação guardada apenas neste navegador: falha ao gravar na nuvem ('+(e.message||e)+'). Verifique a ligação e tente novamente.');}}
- save();logAc('Renovou / registou pagamento',empNome(d.emp)+' — '+d.tipo);closeM('mRen');render();if(dtlId)renderDtl(dtlId);alert('✅ Renovação registada com comprovativo anexado.');}
+ save();logAc('Renovou / registou pagamento',empNome(d.emp)+' — '+d.tipo);
+ notificarWhatsApp('documento_renovado',d,{vencimento_anterior:anterior,vencimento_novo:d.val,valor_anterior:d.valor,valor_novo:Number(vl)||0,nota:rNota.value||'',anexo:att?att.nome:''});
+ closeM('mRen');render();if(dtlId)renderDtl(dtlId);alert('✅ Renovação registada com comprovativo anexado.');}
 
 /* ===== EMPRESAS ===== */
 function openCmp(){renderCmp();showM('mCmp');}
@@ -314,4 +352,5 @@ document.querySelector('[data-bind-click="26"]').addEventListener('click', funct
 document.querySelector('[data-bind-click="27"]').addEventListener('click', function(event){saveRen();});
 document.querySelector('[data-bind-click="28"]').addEventListener('click', function(event){closeM('mCmp');});
 document.querySelector('[data-bind-click="29"]').addEventListener('click', function(event){addCmp();});
+document.querySelector('[data-bind-click="30"]').addEventListener('click', function(event){copiarResumo();});
 

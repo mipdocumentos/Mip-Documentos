@@ -1,0 +1,17 @@
+# Dependências (bot de WhatsApp — Node.js)
+node_modules/
+
+# Credenciais locais do bot — nunca versionar
+.env
+.env.local
+
+# Sessão do WhatsApp (credenciais de dispositivo ligado)
+automation/whatsapp/sessao/
+automation/whatsapp/dados/
+automation/whatsapp/logs/
+
+# Ferramentas
+.wrangler/
+.vercel/
+*.log
+.DS_Store

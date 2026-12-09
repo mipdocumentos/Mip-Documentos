@@ -7,6 +7,11 @@
     "dev": "vercel dev",
     "deploy": "vercel --prod",
     "test": "node --test tests/app.test.js",
-    "check": "npm test && node --check config.js && node --check js/app.js && node --check storage-r2.js"
+    "check": "npm test && node --check config.js && node --check js/app.js && node --check storage-r2.js",
+    "bot": "npm --prefix automation/whatsapp start",
+    "bot:demo": "npm --prefix automation/whatsapp run demo",
+    "bot:preview": "npm --prefix automation/whatsapp run preview",
+    "bot:test": "npm --prefix automation/whatsapp test",
+    "bot:check": "npm --prefix automation/whatsapp run check"
   }
 }

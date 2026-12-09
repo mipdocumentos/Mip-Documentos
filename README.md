@@ -60,6 +60,67 @@ Papéis aceites: `gestor` (inclui operações de gestão) e `operador`. A aplica
 - `supabase/migrations/` — migrations SQL correspondentes.
 - `supabase/schema-demo.sql` — schema legado/demo; **não usar em produção**.
 - `tests/` — testes da lógica da aplicação e verificações de integridade.
+- `automation/whatsapp/` — bot de WhatsApp que envia ao grupo da empresa os alertas de vencimento e os relatórios de actualização (ver `automation/whatsapp/README.md`).
+
+## Bot de WhatsApp (grupo da empresa)
+
+O bot em `automation/whatsapp/` mantém o grupo da empresa informado sobre o estado dos documentos:
+
+- **Resumo de vencimentos** (diário e a pedido), no mesmo formato do painel:
+  `🔴 Expirados / em atraso`, `🟠 Críticos (≤15 dias)`, `🟡 Atenção (≤30 dias)` e `🟢 Dentro do prazo`.
+- **Relatório imediato** sempre que um documento é criado, actualizado ou renovado — com vencimento antes → depois, valor, novo estado e anexo.
+- **Aviso de transição** quando um documento expira ou entra em estado crítico (sem repetir todos os dias).
+- **Comandos no grupo**: `!mip estado`, `!mip pendentes`, `!mip enviar`, `!mip grupo`, `!mip silenciar`, `!mip ativar`, `!mip ajuda`.
+
+A regra de risco é a mesma da aplicação (incluindo os 90 dias para documentos de estrangeiros).
+A aplicação já inclui o botão **📲 Resumo para WhatsApp** (aba Relatório) e regista automaticamente um pedido de relatório ao guardar documentos; um trigger SQL faz o mesmo para alterações feitas directamente na base de dados.
+
+### Arranque rápido (Windows Server — Node.js nativo)
+
+Requisito: **Node.js 20 ou 22 LTS**. Não é necessário Docker.
+
+```powershell
+cd C:\MipDocumentos\automation\whatsapp
+npm install
+Copy-Item .env.example .env      # SUPABASE_SERVICE_ROLE_KEY, grupo, números de gestor
+
+.\scripts\windows\ligar-whatsapp.cmd 258841234567   # 1. ligar o número (código de 8 dígitos)
+#   ou por QR:  .\scripts\windows\ligar-whatsapp.cmd
+.\scripts\windows\ver-grupos.cmd                    # 2. descobrir o JID do grupo
+
+# 3. instalar como Serviço do Windows (PowerShell como Administrador)
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\instalar-servico.ps1
+```
+
+O serviço `MipDocumentosWhatsApp` arranca com o servidor e reinicia sozinho se
+falhar. Diagnóstico: `scripts\windows\estado-bot.cmd`; logs em
+`automation/whatsapp/logs\bot-AAAA-MM-DD.log`. Para testar antes de instalar:
+`npm run demo` (dados de exemplo, sem credenciais).
+
+A ligação usa [Baileys](https://github.com/WhiskeySockets/Baileys) 7 — uma sessão
+normal de WhatsApp, por isso **funciona em grupos** (a Cloud API oficial da Meta
+não envia para grupos). A sessão fica em `automation/whatsapp/sessao/`, é
+reutilizada em todos os arranques e nunca vai para o Git. Se a ligação cair, o
+bot reconecta sozinho (espera progressiva, 8 tentativas) e retoma os avisos.
+
+Gestão da sessão: `npm run sessao` (estado), `npm run terminar-sessao` (apagar).
+No painel: QR code em imagem, «Obter código» de emparelhamento e «Terminar sessão».
+
+### Manter a correr 24/7
+
+- **Windows Server**: Serviço do Windows via `scripts\windows\instalar-servico.ps1`
+  (`Get-Service`/`Restart-Service`, ou `scripts\windows\estado-bot.cmd` para diagnóstico).
+- **Linux (VPS)**: `systemd`, `pm2` ou `nohup node src/index.js`.
+- **Cron / GitHub Actions**: `npm run ronda` com `WHATSAPP_CANAL=webhook`.
+
+`GET /health` devolve o estado da ligação e da sessão — use-o no monitor de uptime.
+Instruções completas, firewall, conta de serviço e actualizações:
+[`automation/whatsapp/README.md`](automation/whatsapp/README.md#manter-a-correr-247--windows-server-nodejs-nativo-sem-docker).
+
+Antes, execute no Supabase a migration `supabase/migrations/20261209000100_whatsapp_bot.sql`
+(já incluída em `supabase/schema-producao.sql`). A chave `service_role` fica **só** no `.env`
+do bot — nunca no `config.js` do browser. Instruções completas, canais (Baileys por QR ou
+gateway Cloud API) e modo cron em [`automation/whatsapp/README.md`](automation/whatsapp/README.md).
 
 ## Segurança e dados
 

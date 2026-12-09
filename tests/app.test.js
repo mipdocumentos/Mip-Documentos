@@ -270,3 +270,105 @@ test('controlos principais têm nomes acessíveis e anexos podem ser seleccionad
     assert.match(html, new RegExp(`<label[^>]*for="${id}"`));
   }
 });
+
+// ---------- Integração WhatsApp ----------
+test('app pede relatório ao bot quando cria ou renova documentos', () => {
+  const js = appScript();
+  assert.match(js, /function notificarWhatsApp\(/, 'função notificarWhatsApp em falta');
+  assert.match(js, /from\('whatsapp_pedidos'\)\.insert\(/, 'pedido para whatsapp_pedidos em falta');
+  assert.match(js, /notificarWhatsApp\('documento_criado'/, 'notificação de criação em falta');
+  assert.match(js, /notificarWhatsApp\('documento_renovado'/, 'notificação de renovação em falta');
+  // O pedido nunca deve transportar segredos.
+  assert.doesNotMatch(js, /service_role|SUPABASE_SERVICE/);
+});
+
+test('aba Relatório tem botão para copiar o resumo para WhatsApp', () => {
+  const html = readHtml('index.html');
+  const js = appScript();
+  assert.match(html, /data-bind-click="30"[^>]*>📲 Resumo para WhatsApp/);
+  assert.ok(js.includes('[data-bind-click="30"]'), 'evento do botão WhatsApp em falta');
+  assert.match(js, /copiarResumo\(\)/);
+  assert.match(js, /function resumoTexto\(/);
+  assert.match(js, /Expirados \/ em atraso/);
+  assert.match(js, /Críticos \(≤15 dias\)/);
+  assert.match(js, /Atenção \(≤30 dias\)/);
+});
+
+test('migration do bot de WhatsApp existe e está integrada no schema de produção', () => {
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261209000100_whatsapp_bot.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(ROOT, 'supabase/schema-producao.sql'), 'utf8');
+  for (const fonte of [sql, schema]) {
+    assert.match(fonte, /create table if not exists whatsapp_pedidos/i);
+    assert.match(fonte, /create table if not exists whatsapp_avisos/i);
+    assert.match(fonte, /create table if not exists whatsapp_envios/i);
+    assert.match(fonte, /after insert or update on documents/i);
+    assert.match(fonte, /enable row level security/i);
+  }
+  assert.match(sql, /create policy "whatsapp_pedidos_criar"/);
+});
+
+test('bot de WhatsApp não versione credenciais nem sessão', () => {
+  const ignorado = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+  assert.match(ignorado, /\.env\b/);
+  assert.match(ignorado, /automation\/whatsapp\/sessao\//);
+  const exemplo = fs.readFileSync(path.join(ROOT, 'automation/whatsapp/.env.example'), 'utf8');
+  assert.match(exemplo, /SUPABASE_SERVICE_ROLE_KEY=/);
+  // O exemplo não pode conter uma chave real.
+  assert.doesNotMatch(exemplo, /SUPABASE_SERVICE_ROLE_KEY=(eyJ|sb_)/);
+});
+
+test('bot de WhatsApp: execução nativa no Windows Server (sem Docker)', () => {
+  const raiz = path.join(ROOT, 'automation/whatsapp');
+  const win = path.join(raiz, 'scripts/windows');
+
+  // Docker foi retirado do projecto: execução nativa Node.js.
+  for (const proibido of ['Dockerfile', 'docker-compose.yml', '.dockerignore']) {
+    assert.equal(fs.existsSync(path.join(raiz, proibido)), false, `${proibido} não deve existir`);
+  }
+  assert.equal(fs.existsSync(path.join(raiz, 'deploy/mip-whatsapp.service')), false, 'unit systemd não deve existir');
+
+  const esperados = ['instalar-servico.ps1', 'desinstalar-servico.ps1', 'iniciar-bot.cmd', 'ligar-whatsapp.cmd', 'ver-grupos.cmd', 'estado-bot.cmd'];
+  for (const nome of esperados) {
+    assert.ok(fs.existsSync(path.join(win, nome)), `script Windows em falta: ${nome}`);
+  }
+
+  const instalar = fs.readFileSync(path.join(win, 'instalar-servico.ps1'), 'utf8');
+  assert.match(instalar, /sc\.exe create/, 'deve criar o serviço com sc.exe');
+  assert.match(instalar, /start=|start= auto/);
+  assert.match(instalar, /failure .*restart/, 'deve configurar reinício automático');
+  assert.match(instalar, /npm run pareamento/, 'deve indicar o passo de emparelhamento');
+  assert.match(instalar, /Get-Service/, 'deve validar o estado do serviço');
+  assert.match(instalar, /Administrador|Administrator/, 'deve exigir privilégios de administrador');
+
+  const iniciar = fs.readFileSync(path.join(win, 'iniciar-bot.cmd'), 'utf8');
+  assert.match(iniciar, /node src\\index\.js/);
+  assert.match(iniciar, /npm install/, 'deve instalar dependências em falta');
+
+  const ligar = fs.readFileSync(path.join(win, 'ligar-whatsapp.cmd'), 'utf8');
+  assert.match(ligar, /--pareamento --numero/, 'deve aceitar o número como argumento');
+  assert.match(ligar, /--qr/);
+
+  const estado = fs.readFileSync(path.join(win, 'estado-bot.cmd'), 'utf8');
+  assert.match(estado, /health/, 'deve testar /health');
+  assert.match(estado, /sc query/);
+});
+
+test('bot de WhatsApp: logs em ficheiro para correr sem consola (Serviço Windows)', () => {
+  const logger = fs.readFileSync(path.join(ROOT, 'automation/whatsapp/src/logger.js'), 'utf8');
+  assert.match(logger, /appendFileSync/, 'deve escrever em ficheiro');
+  assert.match(logger, /bot-\$\{dia\}\.log/, 'nome do log por dia');
+  assert.match(logger, /maxDias|rotacao|Rotação/i, 'deve prever rotação de logs');
+
+  const config = fs.readFileSync(path.join(ROOT, 'automation/whatsapp/src/config.js'), 'utf8');
+  assert.match(config, /WHATSAPP_DIR_LOGS/);
+  assert.match(config, /caminhoAbsoluto/, 'caminhos relativos resolvidos a partir da pasta do bot');
+});
+
+test('bot de WhatsApp: sessão e credenciais continuam fora do Git', () => {
+  const ignorado = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+  assert.match(ignorado, /automation\/whatsapp\/sessao\//);
+  assert.match(ignorado, /^\.env$/m);
+  // Logs e dados locais também nunca vão para o repositório.
+  assert.match(ignorado, /automation\/whatsapp\/dados\//);
+  assert.match(ignorado, /automation\/whatsapp\/logs\//);
+});
