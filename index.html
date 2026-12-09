@@ -3,32 +3,174 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MIP DOCUMENTOS</title>
+<title>MIP DOCUMENTOS — Gestão de Documentos e Taxas</title>
+<meta name="description" content="Gestão de documentos, taxas e anexos com alertas de vencimento (multi-empresas).">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-<p id="m">A carregar aplicação…</p>
-<script>
-(async function(){
-  try{
-    const parts = 2;
-    let b64 = '';
-    for(let i=0;i<parts;i++){
-      const r = await fetch('index.part'+i+'.b64?t='+Date.now());
-      if(!r.ok) throw new Error('part '+i+' '+r.status);
-      b64 += await r.text();
-    }
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-    const html = new TextDecoder('utf-8').decode(bytes);
-    document.open();
-    document.write(html);
-    document.close();
-  }catch(e){
-    document.getElementById('m').textContent = 'Erro ao carregar: '+e.message;
-    console.error(e);
-  }
-})();
-</script>
+<header>
+  <div class="logo">📋 MIP <span>DOCUMENTOS</span><div class="sub">Gestão de documentos, taxas e anexos</div></div>
+  <nav>
+    <button class="active" id="nav-dash" data-bind-click="1">Dashboard</button>
+    <button id="nav-docs" data-bind-click="2">Documentos</button>
+    <button id="nav-cal" data-bind-click="3">Calendário</button>
+    <button id="nav-hist" data-bind-click="4">Histórico & Custos</button>
+    <button id="nav-audit" data-bind-click="5">Registo</button>
+    <button id="nav-rep" data-bind-click="6">Relatório</button>
+  </nav>
+  <div class="hbtn">
+    <span id="who" class="mini inline-style-1"></span>
+    <select class="emp" id="selEmp" data-bind-change="7"></select>
+    <button class="btn btn-t" data-bind-click="8">🏢 Empresas</button>
+    <button class="btn btn-p" data-bind-click="9">+ Novo documento</button>
+    <button class="btn btn-o" data-bind-click="10">Sair</button>
+  </div>
+</header>
+<div class="login-bg" id="loginBg"><div class="login-box">
+ <div class="logo inline-style-2">📋 MIP <span>DOCUMENTOS</span></div>
+ <p class="mini inline-style-3">Acesso restrito — entre com a sua conta</p>
+ <input type="email" id="loginUser" placeholder="Email" autocomplete="username" data-bind-keydown="11">
+ <input type="password" id="loginPass" placeholder="Password" autocomplete="current-password" data-bind-keydown="12" class="inline-style-4">
+ <button class="btn btn-p inline-style-5" data-bind-click="13">Entrar</button>
+ <p class="mini inline-style-6">Acesso com email e password<br>(contas criadas pelo administrador —<br>passwords protegidas com encriptação no servidor)</p>
+</div></div>
+<div class="banner" id="banner"></div>
+
+<main>
+<div id="tab-dash">
+  <div id="empInfo" class="inline-style-7"></div>
+  <div class="cards" id="cards"></div>
+  <div class="risk" id="risk"></div>
+</div>
+
+<div id="tab-docs" class="inline-style-8">
+  <div class="toolbar">
+    <input id="q" placeholder="🔎 Pesquisar por nome, nº, entidade, responsável..." data-bind-input="14">
+    <select id="fCat" data-bind-change="15"><option value="">Todas as categorias</option><option>Municipal</option><option>Fiscal / Laboral</option><option>Institucional</option></select>
+    <select id="fSt" data-bind-change="16"><option value="">Todos os estados</option><option value="red">🔴 Expirados</option><option value="orange">🟠 Críticos</option><option value="yellow">🟡 Atenção</option><option value="green">🟢 OK</option></select>
+  </div>
+  <div class="tblwrap">
+  <table>
+    <thead><tr><th>Documento / Taxa</th><th>Empresa</th><th>Categoria</th><th>Próx. vencimento</th><th>Estado</th><th>Valor</th><th>Anexo</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  </div>
+  <div class="legend">
+    <span><span class="dot red"></span>Expirado</span><span><span class="dot orange"></span>Crítico ≤15d (≤30d estrangeiros)</span>
+    <span><span class="dot yellow"></span>Atenção ≤30d (≤90d estrangeiros)</span><span>⚠️ Contratos de mão-de-obra estrangeira, vistos e autorizações alertam <b>90 dias</b> antes</span><span><span class="dot green"></span>OK</span>
+    <span>💡 Clique numa linha para ver detalhe, histórico e anexos</span>
+  </div>
+</div>
+
+<div id="tab-cal" class="inline-style-8">
+  <div class="card">
+    <div class="calhead"><button class="btn btn-o" data-bind-click="17">‹</button><h2 id="calTitle"></h2><button class="btn btn-o" data-bind-click="18">›</button></div>
+    <div class="cal" id="cal"></div>
+  </div>
+</div>
+
+<div id="tab-hist" class="inline-style-8">
+  <div class="cards" id="costCards"></div>
+  <h3 class="inline-style-9">Histórico de renovações e pagamentos</h3>
+  <div id="histList"></div>
+</div>
+
+<div id="tab-dtl" class="inline-style-8"><div id="dtlBox"></div></div>
+
+<div id="tab-rep" class="inline-style-8">
+  <div class="inline-style-10">
+    <h2 class="inline-style-11">Relatório de Estado</h2>
+    <span class="mini" id="repScope"></span>
+    <button class="btn btn-p inline-style-12" data-bind-click="19">🖨️ Imprimir / Guardar em PDF</button>
+  </div>
+  <div id="repBox"></div>
+</div>
+
+<div id="tab-audit" class="inline-style-8">
+  <div class="tblwrap inline-style-13"><div id="auditList"></div></div>
+  <p class="mini inline-style-4">📝 Todos os movimentos ficam registados: quem fez, o quê e quando. O registo não pode ser apagado.</p>
+</div>
+</main>
+
+<!-- NOVO DOCUMENTO -->
+<div class="modal-bg" id="mAdd"><div class="modal">
+  <h3>➕ Registar documento / taxa</h3>
+  <div class="fgrid">
+    <div class="fg full"><label class="req">Empresa / Cliente</label><select id="fEmp"></select></div>
+    <div class="fg full"><label class="req">Tipo</label><select id="fTipo">
+      <option>Taxa de Atividade Económica (TAE)</option><option>Taxa de Letreiro</option>
+      <option>Taxa de Resíduos Sólidos</option><option>Taxa de Publicidade</option>
+      <option>Imposto Predial Autárquico</option><option>Relação Nominal — Direcção do Trabalho</option>
+      <option>Declaração de IVA</option><option>Declaração de IRPC</option><option>INSS Mensal</option>
+      <option>Contrato de Mão de Obra Estrangeira</option><option>Autorização de Trabalho (Estrangeiro)</option>
+      <option>Visto do Trabalhador (Estrangeiro)</option>
+      <option>Contrato de Trabalho</option>
+      <option>Cartão de Saúde (Trabalhador)</option>
+      <option>Cartão de Aptidão Física</option>
+      <option>IRPS do Trabalhador</option>
+      <option>Reserva de Nome</option>
+      <option>Certidão da Empresa</option>
+      <option>Boletim da República</option>
+      <option>Cadastro Único</option>
+      <option>Certidão de Quitação das Finanças</option>
+      <option>Inspecção/Teste — Direcção do Trabalho</option>
+      <option>Alvará / Licença de Funcionamento</option><option>Registo Comercial</option>
+      <option>NUIT</option><option>Seguro (incêndio/acidentes)</option>
+      <option>Licença de Higiene e Segurança</option><option>Contrato de Arrendamento</option>
+      <option>Seguro dos Trabalhadores</option><option>Outro</option>
+    </select></div>
+    <div class="fg"><label>Nº / Referência</label><input id="fNum" placeholder="Ex.: TAE-2026/001"></div>
+    <div class="fg"><label>Entidade emissora</label><input id="fEnt" placeholder="Ex.: Conselho Municipal"></div>
+    <div class="fg"><label>Data de emissão</label><input type="date" id="fEmi"></div>
+    <div class="fg"><label class="req">Válido até / próx. pagamento</label><input type="date" id="fVal"></div>
+    <div class="fg"><label>Periodicidade</label><select id="fPer"><option>Único</option><option>Mensal</option><option>Trimestral</option><option>Anual</option></select></div>
+    <div class="fg"><label>Regime tributário (IVA/IRPC)</label><select id="fRegime"><option value="">N/A</option><option>IVA — Crédito (vence dia 15)</option><option>IVA — Pagamento (vence último dia)</option><option>IRPC — ISPC/Simplificado (trimestral)</option></select></div>
+    <div class="fg"><label>Valor (MZN)</label><input type="number" id="fValor" placeholder="0.00" step="0.01"></div>
+    <div class="fg"><label>Responsável</label><input id="fResp" placeholder="Ex.: Contabilista"></div>
+    <div class="fg"><label>Local físico do original</label><input id="fLoc" placeholder="Ex.: Gaveta 2, Pasta azul"></div>
+    <div class="fg full"><label>Observações</label><textarea id="fObs" rows="2"></textarea></div>
+    <div class="fg full"><label class="req">Anexar documento (PDF / imagem, máx. 2 MB)</label>
+      <div class="filebox" id="fBox" data-bind-click="20">📎 Clique para anexar o comprovativo físico digitalizado</div>
+      <input type="file" id="fFile" accept=".pdf,.jpg,.jpeg,.png" data-bind-change="21" class="inline-style-8">
+    </div>
+  </div>
+  <div class="mactions"><button class="btn btn-o" data-bind-click="22">Cancelar</button><button class="btn btn-p" data-bind-click="23">Guardar</button></div>
+</div></div>
+
+<!-- RENOVAR -->
+<div class="modal-bg" id="mRen"><div class="modal">
+  <h3>🔄 Renovar / Registar pagamento</h3>
+  <div class="mini inline-style-14" id="renInfo"></div>
+  <div class="fgrid">
+    <div class="fg"><label class="req">Data do pagamento</label><input type="date" id="rData"></div>
+    <div class="fg"><label class="req">Novo vencimento</label><input type="date" id="rVenc"></div>
+    <div class="fg"><label class="req">Valor pago (MZN)</label><input type="number" id="rValor" step="0.01"></div>
+    <div class="fg"><label class="req">Anexar comprovativo (máx. 2 MB)</label>
+      <div class="filebox" id="rBox" data-bind-click="24">📎 Clique para anexar o novo comprovativo</div>
+      <input type="file" id="rFile" accept=".pdf,.jpg,.jpeg,.png" data-bind-change="25" class="inline-style-8">
+    </div>
+    <div class="fg full"><label class="req">Nota / justificativa</label><textarea id="rNota" rows="2" placeholder="Obrigatória se estava expirado"></textarea></div>
+  </div>
+  <div class="mactions"><button class="btn btn-o" data-bind-click="26">Cancelar</button><button class="btn btn-p" data-bind-click="27">Confirmar renovação</button></div>
+</div></div>
+
+<!-- EMPRESAS -->
+<div class="modal-bg" id="mCmp"><div class="modal">
+  <h3>🏢 Empresas / Clientes</h3>
+  <div id="cmpList" class="inline-style-15"></div>
+  <div class="fgrid">
+    <div class="fg"><label class="req">Nome da empresa</label><input id="cNome" placeholder="Ex.: Padaria Casa do Pão"></div>
+    <div class="fg"><label>NUIT</label><input id="cNuit" placeholder="000 000 000"></div>
+    <div class="fg"><label>Localização</label><input id="cLoc" placeholder="Cidade — rua, nº"></div>
+    <div class="fg"><label>Contacto</label><input id="cCont" placeholder="Telefone / email"></div>
+  </div>
+  <div class="mactions"><button class="btn btn-o" data-bind-click="28">Fechar</button><button class="btn btn-p" data-bind-click="29">+ Adicionar empresa</button></div>
+</div></div>
+
+<script src="js/app.js"></script>
+<script src="storage-r2.js"></script>
 </body>
 </html>
